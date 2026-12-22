@@ -30,6 +30,8 @@ export function createWorkspace(dir: string, repoRoot: string, commit: string): 
     ['user.email', 'benchslip@localhost'],
     ['commit.gpgsign', 'false'],
     ['gc.auto', '0'],
+    // Newer git versions no longer rely on gc alone for their background work after a commit.
+    ['maintenance.auto', 'false'],
   ] as const) git(clone, ['config', k, v]);
   git(clone, ['-c', 'protocol.version=2', 'fetch', '-q', '--no-tags', '--no-write-fetch-head', '--update-shallow', repoRoot, commit]);
   git(clone, [...noHooks(dir), 'reset', '-q', '--hard', commit]);
