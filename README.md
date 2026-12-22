@@ -1,6 +1,13 @@
-<h1><img src="assets/benchslip-logo-bs-lockup.png" alt="BenchSlip" width="420"></h1>
+<h1 align="center"><img src="assets/benchslip-logo-bs-lockup.png" alt="BenchSlip" width="420"></h1>
 
-**Stop guessing which agent setup works.**
+<p align="center">
+  <a href="https://github.com/bref457/benchslip/actions/workflows/test.yml"><img src="https://github.com/bref457/benchslip/actions/workflows/test.yml/badge.svg?branch=main" alt="Tests"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/version-0.1.0-blue" alt="Version 0.1.0"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/node-20.12%2B-339933" alt="Node.js 20.12 or newer"></a>
+</p>
+
+<p align="center"><strong>Stop guessing which agent setup works.</strong></p>
 
 BenchSlip runs the same task on your own repository with several Claude Code setups, checks each result with your own tests, and prints a receipt you can share. A setup is a model, an effort level and a set of rules (CLAUDE.md, skills, plugins, hooks, MCP servers).
 
@@ -18,7 +25,9 @@ More in [What BenchSlip does not promise](#what-benchslip-does-not-promise).
 
 ## A real example
 
-<img src="assets/example-receipt.png" alt="Receipt of a comparison with 9 runs. opus-current: 3 of 3 passed, $0.64, 53.2s. sonnet-current: 3 of 3 passed, $0.29, 40.2s. Winner sonnet-lean: 3 of 3 passed, $0.12, 39.7s. Total estimate $3.22." width="400">
+<p align="center">
+  <img src="assets/example-receipt.png" alt="Receipt of a comparison with 9 runs. opus-current: 3 of 3 passed, $0.64, 53.2s. sonnet-current: 3 of 3 passed, $0.29, 40.2s. Winner sonnet-lean: 3 of 3 passed, $0.12, 39.7s. Total estimate $3.22." width="400">
+</p>
 
 Real runs from 22 December 2026 on a private web app: one small bug fix, three setups, three runs each.
 
