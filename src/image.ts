@@ -1,10 +1,17 @@
-import { existsSync, mkdtempSync, readFileSync, renameSync, copyFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { cropPng } from './png.js';
 import { childEnv, launch, runProcess } from './proc.js';
 
 type Env = NodeJS.ProcessEnv;
+/**
+ * The page area of a headless window is smaller than the window, and what lies below it can be drawn wrongly
+ * (seen on macOS). So the window is taller than the picture, and the extra rows are cut off.
+ */
+const EXTRA_HEIGHT = 300;
+
 export type ImageResult = 'written' | 'no-browser' | 'failed';
 
 /** An installed Chrome, Edge or Chromium. BenchSlip brings no browser of its own. */
@@ -48,7 +55,7 @@ export async function writeImage(html: string, width: number, height: number, ta
         '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync',
         '--disable-background-networking', '--disable-component-update', '--host-resolver-rules=MAP * ~NOTFOUND',
         `--user-data-dir=${join(temp, 'profile')}`,
-        `--window-size=${width},${height}`,
+        `--window-size=${width},${height + EXTRA_HEIGHT}`,
         `--screenshot=${shot}`,
         pathToFileURL(page).href,
       ],
@@ -56,8 +63,9 @@ export async function writeImage(html: string, width: number, height: number, ta
       env: childEnv(),
       timeoutMs: 30_000,
     });
-    if (!isPng(shot, width, height)) return 'failed';
-    copyFileSync(shot, `${target}.tmp`);
+    const png = existsSync(shot) ? cropPng(readFileSync(shot), width, height) : null;
+    if (!png) return 'failed';
+    writeFileSync(`${target}.tmp`, png);
     renameSync(`${target}.tmp`, target);
     return 'written';
   } catch {
@@ -69,10 +77,4 @@ export async function writeImage(html: string, width: number, height: number, ta
       // The browser may hold its profile a moment longer. It is only a temporary folder.
     }
   }
-}
-
-function isPng(path: string, width: number, height: number): boolean {
-  if (!existsSync(path)) return false;
-  const b = readFileSync(path);
-  return b.length > 24 && b.toString('latin1', 1, 4) === 'PNG' && b.readUInt32BE(16) === width && b.readUInt32BE(20) === height;
 }
