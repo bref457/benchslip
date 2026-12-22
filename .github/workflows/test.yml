@@ -1,0 +1,47 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }}, Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [20, 24]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      # With the stand-in: Claude Code is not installed here, and nothing is charged.
+      - name: Demo with a stand-in for Claude Code
+        run: npm run demo
+        env:
+          TMPDIR: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+      - name: The demo wrote a report and an image
+        shell: bash
+        run: |
+          mkdir demo-result
+          find "$RUNNER_TEMP" \( -name receipt.png -o -name report.html \) -exec cp {} demo-result/ \;
+          ls -l demo-result
+          test -s demo-result/receipt.png && test -s demo-result/report.html
+      - uses: actions/upload-artifact@v7
+        with:
+          name: demo-${{ matrix.os }}-node${{ matrix.node }}
+          path: demo-result
+          retention-days: 7
