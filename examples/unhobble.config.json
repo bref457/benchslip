@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "repo": "../my-project",
+  "startRef": "main",
+  "task": {
+    "title": "Short title, shown in the report",
+    "text": "Describe one real task from your own work, with a result your checks can confirm."
+  },
+  "setup": ["npm ci"],
+  "checks": [
+    { "name": "typecheck", "command": "npm run typecheck" },
+    { "name": "test", "command": "npm test" }
+  ],
+  "protectedPaths": ["test/**", "**/*.test.*"],
+  "allowedCommands": ["npm run lint"],
+  "limits": {
+    "maxCostUsdPerRun": 5,
+    "timeoutMinutesPerRun": 30,
+    "timeoutMinutesPerCommand": 10
+  },
+  "repeats": 1,
+  "ruleProfiles": {
+    "current": { "inherit": true },
+    "lean": {
+      "inherit": false,
+      "keep": [],
+      "files": {
+        "CLAUDE.md": {
+          "text": "- Make the smallest change that solves the task.\n- Run typecheck and tests before you finish.\n"
+        }
+      }
+    }
+  },
+  "variants": [
+    { "name": "opus-current", "model": "opus", "effort": "high", "rules": "current" },
+    { "name": "sonnet-current", "model": "sonnet", "effort": "medium", "rules": "current" },
+    { "name": "sonnet-lean", "model": "sonnet", "effort": "medium", "rules": "lean" }
+  ],
+  "report": { "includeTaskText": false, "includeRepoName": true }
+}

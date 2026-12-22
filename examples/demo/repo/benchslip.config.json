@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "repo": ".",
+  "startRef": "HEAD",
+  "task": {
+    "title": "Fix parseDuration for combined units",
+    "file": "TASK.md"
+  },
+  "setup": [],
+  "checks": [{ "name": "test", "command": "npm test" }],
+  "protectedPaths": ["test/**"],
+  "allowedCommands": [],
+  "limits": {
+    "maxCostUsdPerRun": 3,
+    "timeoutMinutesPerRun": 10,
+    "timeoutMinutesPerCommand": 2
+  },
+  "repeats": 1,
+  "ruleProfiles": {
+    "current": { "inherit": true },
+    "lean": {
+      "inherit": false,
+      "files": {
+        "CLAUDE.md": {
+          "text": "- Make the smallest change that solves the task.\n- Run the tests before you finish.\n"
+        }
+      }
+    }
+  },
+  "variants": [
+    { "name": "opus-current", "model": "opus", "effort": "high", "rules": "current" },
+    { "name": "sonnet-current", "model": "sonnet", "effort": "medium", "rules": "current" },
+    { "name": "sonnet-lean", "model": "sonnet", "effort": "medium", "rules": "lean" }
+  ],
+  "report": { "includeTaskText": false, "includeRepoName": true }
+}

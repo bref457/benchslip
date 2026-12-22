@@ -1,0 +1,11 @@
+node_modules/
+dist/
+build/
+*.log
+.env
+.env.*
+.claude/settings.local.json
+
+# Private working notes
+BRIEF.md
+docs/HANDOFF.md

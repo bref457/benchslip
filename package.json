@@ -1,0 +1,42 @@
+{
+  "name": "benchslip",
+  "version": "0.1.0",
+  "description": "Stop guessing which agent setup works. Compare Claude Code setups on your own repository, locally.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bref457/benchslip.git"
+  },
+  "type": "module",
+  "bin": {
+    "benchslip": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "examples",
+    "assets/benchslip-logo-bs-lockup.png",
+    "assets/example-receipt.png",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "test": "tsc -p tsconfig.test.json && node scripts/test.mjs",
+    "demo": "npm run build && node scripts/demo.mjs",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "keywords": [
+    "claude-code",
+    "coding-agent",
+    "benchmark",
+    "cli"
+  ],
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "typescript": "^7.1.2"
+  }
+}

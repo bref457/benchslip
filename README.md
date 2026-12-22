@@ -1,0 +1,173 @@
+<h1><img src="assets/benchslip-logo-bs-lockup.png" alt="BenchSlip" width="420"></h1>
+
+**Stop guessing which agent setup works.**
+
+BenchSlip runs the same task on your own repository with several Claude Code setups, checks each result with your own tests, and prints a receipt you can share. A setup is a model, an effort level and a set of rules (CLAUDE.md, skills, plugins, hooks, MCP servers).
+
+The first use case is *unhobbling*: do your heavy, grown rules still help, or do a few lean lines work just as well?
+
+It is a local command line tool for people who already use Claude Code. No account, no server, no telemetry.
+
+Before you rely on it:
+
+- **It is not a sandbox.** It protects your repository from accidents, not your computer from hostile code.
+- **Costs are estimates** at API list prices, not your bill.
+- **A result holds for one task** on one repository. It is a signal, not proof.
+
+More in [What BenchSlip does not promise](#what-benchslip-does-not-promise).
+
+## A real example
+
+<img src="assets/example-receipt.png" alt="Receipt of a comparison with 9 runs. opus-current: 3 of 3 passed, $0.64, 53.2s. sonnet-current: 3 of 3 passed, $0.29, 40.2s. Winner sonnet-lean: 3 of 3 passed, $0.12, 39.7s. Total estimate $3.22." width="400">
+
+Real runs from 22 December 2026 on a private web app: one small bug fix, three setups, three runs each.
+
+- `opus-current` and `sonnet-current` used the full daily setup: 132 skills, 8 plugins and 24 MCP servers.
+- `sonnet-lean` used two lines of rules, no plugins and no MCP servers.
+
+All nine runs passed, so cost decided. **What this shows:** for this small task, the big setup cost more and did not lead to a better result. **What it does not show:** which part of the setup made the difference, or that lean rules are enough for harder tasks.
+
+## Install
+
+You need Git and [Node.js](https://nodejs.org) 20.12 or newer. For real runs you also need [Claude Code](https://code.claude.com/docs), installed and signed in. The demo works without it.
+
+BenchSlip is not on npm yet, so build it from source:
+
+```bash
+git clone https://github.com/bref457/benchslip.git
+cd benchslip
+npm install
+npm run build
+npm link
+```
+
+`npm link` makes the `benchslip` command available everywhere. If you prefer not to, write `node /path/to/benchslip/dist/cli.js` instead of `benchslip`.
+
+So far BenchSlip has been tested on Windows 11 only, with Node.js 20 and 24. macOS and Linux should work, but nobody has confirmed it yet.
+
+## Try the demo, free of charge
+
+```bash
+npm run demo
+```
+
+The demo compares three variants on a tiny project with a built-in bug. A stand-in replaces Claude Code, so it costs nothing, **its numbers are invented**, and the receipt says so:
+
+```text
+Winner: sonnet-lean
+It passed the checks as often as opus-current, at 80% lower estimated cost.
+One run per variant: a signal, not proof. A second run can turn out differently.
+```
+
+At the end the report opens in your browser. `npm run demo -- --no-open` prevents that.
+
+To run the same demo with your real Claude Code, use `node scripts/demo.mjs --real`. It shows the limits and asks before it starts. **It counts towards your plan.**
+
+## Use it on your repository
+
+```bash
+cd my-project
+benchslip init
+benchslip run
+benchslip report --open
+```
+
+1. `init` writes `benchslip.config.json`. Fill in one real task and check the test commands.
+2. `run` shows the plan and the limits, asks for confirmation, then runs the variants one after the other. At the end it writes the report and opens it in your browser.
+3. `report` writes the latest report again, and `report --open` also opens it. `--id <id>` picks an older comparison.
+
+Good to know:
+
+- If your plan limit is reached, BenchSlip stops. `run --resume` later repeats only what is missing.
+- `run --keep` keeps the clones so you can look into them.
+- `run --no-open` leaves the browser alone. The report never opens by itself in CI, over SSH or when the output is redirected. `BENCHSLIP_BROWSER` sets a different program to open reports with.
+
+## What you get
+
+Results are stored in `~/.benchslip/`. Each comparison has:
+
+- `receipt.png`: the receipt as an image for sharing, 1080 x 1350 pixels.
+- `report.html`: the same receipt, with ranges, notes and the next step in a second view behind "Details".
+- `report.md`: everything as Markdown.
+- `slips/`: one slip per run as JSON and Markdown, plus the patch. Read the patches before you trust a winner.
+
+An installed Chrome, Edge or Chromium draws the image, without a window and without network access. Without one there is no image, and the rest works as usual. `BENCHSLIP_CHROME` sets the path to a different one.
+
+**The image shows the name of your repository and the task title.** Set `report.includeRepoName` to `false` to hide the name. It also works after the runs: change the setting, then run `report` again. Slips and folder names keep the name, they are meant to stay local.
+
+## Configuration
+
+See [`examples/unhobble.config.json`](examples/unhobble.config.json) for a complete file.
+
+| Setting | Meaning |
+|---|---|
+| `repo`, `startRef` | Repository, and the commit or branch every variant starts from |
+| `task` | `title` for the report, plus `text` or `file` with the prompt |
+| `setup` | Commands that prepare a fresh clone, such as `npm ci` |
+| `checks` | Commands that decide whether a run passed |
+| `protectedPaths` | Files the checks rely on. A variant that changes them cannot win |
+| `allowedCommands` | Commands the agent may run in addition to the checks |
+| `limits` | Cost and time per run, and time per setup or check command |
+| `repeats` | Runs per variant. 1 is a first signal, 3 or more is better. Best is a multiple of the number of variants |
+| `ruleProfiles` | See below |
+| `variants` | `name`, `model`, `effort` (optional) and `rules` |
+| `report.includeTaskText` | Off by default. Puts the task text into the details of the report |
+| `report.includeRepoName` | On by default. `false` hides the repository name in the report and the image |
+
+### Rule profiles
+
+- `"inherit": true` loads everything Claude Code normally loads, including your global rules.
+- `"inherit": false` loads only what the profile names: no global CLAUDE.md, skills, plugins, hooks or MCP servers, and no rule files of the repository except those listed in `keep`.
+- `files` writes rule files into the clone, from `text` or copied `from` a file or folder.
+
+Your real rule files are never changed. Each slip lists which rule files were removed or written in the clone.
+
+## How a winner is chosen
+
+1. Only variants that passed all checks at least once and left protected paths alone can win.
+2. The higher pass rate wins.
+3. Then the lower median cost.
+4. If costs are within 10%, the lower median time wins.
+
+If runs are missing, nobody passed or it is a tie, there is no winner. Size of the change is shown, but does not count.
+
+A run that hits *your* cost or time limit counts as not passed. A run that hits the *account* limit, or fails because of an API error, is invalid and gets repeated.
+
+## What BenchSlip does not promise
+
+- **It is not a sandbox.** Each run works in its own clone without a remote. `git push`, `gh`, `glab`, `ssh`, `scp`, `sftp`, `rsync` and package publishing are denied, and the agent and the checks get no stored Git or GitHub login. That prevents accidents, not a determined attempt to get around it. Checks run code the agent wrote, with your user rights. Do not use BenchSlip with tasks or repositories you do not trust.
+- **Your global permission rules apply when `inherit` is true.** Without them, the agent may only edit files in the clone and run the checks and `allowedCommands`. A global rule such as `Bash(*)` lets it run any other command too. `run` warns about that, and the report says if only some variants had it.
+- **One run is not proof.** Agents vary from run to run. Results hold for this task on this repository.
+- **Checks only see what they test.** A green run can still be bad code. Read the patch.
+- **Cost is an estimate** by Claude Code at API list prices. It is not your bill and not your plan usage. The cost limit can be slightly exceeded.
+- **A big global setup costs money before the work starts.** With 24 MCP servers and 132 skills, one Opus run used about $0.84 (estimate) in its first two turns. Set `maxCostUsdPerRun` high enough, or such a variant fails on the limit instead of the task.
+- **The order can shift costs.** Claude Code caches its start context, so a later run can be cheaper because an earlier one filled the cache. With `repeats`, each round therefore starts with the next variant. This spreads the effect evenly only if `repeats` is a multiple of the number of variants, and it does not remove it. Otherwise the report says so. Compare the token counts too.
+- **Effort is what was requested.** Claude Code does not report the level it applied.
+- **Redaction is best effort.** Known secret patterns are masked in slips and reports. Look at a report before you share it. Slips contain task text and output and are meant to stay local.
+- **`current` is close to your daily setup, not identical.** Uncommitted and ignored files (`.env`, `CLAUDE.local.md`) are not in the clone. A CLAUDE.md in a folder above your repository is not loaded. Auto memory is off.
+- **Slips list the shell commands seen in the agent's output** and every denied action, so you can check what happened. Very long commands are shortened and marked. Commands of sub-agents may be missing.
+- Rule separation was measured with Claude Code 2.1.354 on Windows. Other versions may behave differently; slips record which plugins and MCP servers were loaded.
+- Git submodules and Git LFS are not supported.
+
+BenchSlip itself makes no network requests. Claude Code does, and so may your own setup and check commands.
+
+## Development
+
+```bash
+npm run typecheck
+npm test
+```
+
+The tests use the stand-in in `examples/demo/simulated-claude.mjs` and never start Claude Code. Setting `BENCHSLIP_CLAUDE` to its path does the same by hand; `BENCHSLIP_HOME` moves the results folder.
+
+## Roadmap
+
+Ideas, not promises:
+
+- Several tasks in one comparison
+- Support for other coding agents
+- An optional local judge ("Jev/Jeff") that rates task difficulty, outdated rules or the risk of a change
+
+## License
+
+MIT

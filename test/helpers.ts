@@ -1,0 +1,89 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import type { Slip } from '../src/slip.js';
+
+export const FAKE = resolve('examples/demo/simulated-claude.mjs');
+
+export function tempDir(t: { after(fn: () => void): void }): string {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'benchslip-test-')));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  return dir;
+}
+
+export function sh(cwd: string, ...args: string[]): string {
+  const r = spawnSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@localhost', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
+  return r.stdout.trim();
+}
+
+export function demoRepo(dir: string): string {
+  const repo = join(dir, 'demo');
+  cpSync('examples/demo/repo', repo, { recursive: true });
+  sh(repo, 'init', '-q', '-b', 'main');
+  sh(repo, 'add', '-A');
+  sh(repo, 'commit', '-q', '-m', 'start');
+  return repo;
+}
+
+export function editConfig(repo: string, change: (c: any) => void): void {
+  const path = join(repo, 'benchslip.config.json');
+  const c = JSON.parse(readFileSync(path, 'utf8'));
+  change(c);
+  writeFileSync(path, JSON.stringify(c));
+}
+
+/** Hash of every file below a folder, `.git` included. */
+export function fingerprint(dir: string): string {
+  const h = createHash('sha256');
+  for (const e of readdirSync(dir, { recursive: true, withFileTypes: true }).filter((x) => x.isFile()).map((x) => join(x.parentPath, x.name)).sort()) {
+    h.update(e).update(readFileSync(e));
+  }
+  return h.digest('hex');
+}
+
+export function cli(repo: string, home: string, args: string[], env: Record<string, string> = {}): Promise<{ code: number | null; out: string }> {
+  return new Promise((done) => {
+    // An empty config folder, so that the settings of the person running the tests have no effect.
+    const full: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CONFIG_DIR: join(home, '..', 'no-claude-config'), BENCHSLIP_HOME: home, BENCHSLIP_CLAUDE: FAKE, BENCHSLIP_BROWSER: 'no-browser-in-tests', BENCHSLIP_CHROME: 'no-browser-in-tests', ...env };
+    delete full['NODE_TEST_CONTEXT'];
+    const p = spawn(process.execPath, [resolve('build/src/cli.js'), ...args], { cwd: repo, env: full, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    p.stdout.on('data', (d) => (out += d));
+    p.stderr.on('data', (d) => (out += d));
+    p.on('close', (code) => done({ code, out }));
+  });
+}
+
+/** The folder of the only comparison below `home`. */
+export function comparisonDir(home: string): string {
+  const repo = join(home, readdirSync(home)[0]!);
+  return join(repo, readdirSync(repo)[0]!);
+}
+
+export function readSlip(home: string, name: string): Slip {
+  return JSON.parse(readFileSync(join(comparisonDir(home), 'slips', `${name}.json`), 'utf8'));
+}
+
+export function makeSlip(over: { variant?: string; cost?: number | null; ms?: number; passed?: boolean; valid?: boolean; protectedChanges?: string[]; claim?: 'done' | 'not-done' | 'unclear'; checkPassed?: boolean } = {}): Slip {
+  const passed = over.passed ?? true;
+  return {
+    schema: 1, benchslipVersion: '0', comparisonId: 'c', runId: `${over.variant ?? 'a'}-1`, attempt: 1, simulated: false,
+    startedAt: '2026-01-01T00:00:00Z', finishedAt: '2026-01-01T00:01:00Z',
+    repo: { name: 'r', path: '~/r', startCommit: 'a'.repeat(40) }, workspaceId: 'w',
+    task: { title: 't', sha256: 'f'.repeat(64), text: 'text' },
+    variant: { name: over.variant ?? 'a', model: 'm', requestedEffort: 'low', ruleProfile: 'current', globalRules: true, ruleFilesRemoved: [], ruleFilesWritten: [] },
+    claudeCodeVersion: '1', limits: { maxCostUsd: 1, timeoutMinutes: 1 },
+    valid: over.valid ?? true, invalidReason: over.valid === false ? 'limit' : null, passed,
+    agent: {
+      status: 'completed', error: null, durationMs: over.ms ?? 1000, costUsd: over.cost === undefined ? 1 : over.cost,
+      tokens: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, turns: 1, model: 'm', finalMessage: 'ok',
+      claim: over.claim ?? 'done', deniedActions: [], commands: [], loaded: { skills: 0, plugins: [], mcpServers: [] },
+    },
+    changes: { files: [], added: 0, removed: 0 }, protectedChanges: over.protectedChanges ?? [],
+    checks: [{ name: 'test', command: 'npm test', exitCode: 0, timedOut: false, passed: over.checkPassed ?? passed, durationMs: 1, excerpt: '' }],
+    checksStale: false, warnings: [],
+  };
+}
