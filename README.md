@@ -43,7 +43,7 @@ npm link
 
 `npm link` makes the `benchslip` command available everywhere. If you prefer not to, write `node /path/to/benchslip/dist/cli.js` instead of `benchslip`.
 
-So far BenchSlip has been tested on Windows 11 only, with Node.js 20 and 24. macOS and Linux should work, but nobody has confirmed it yet.
+Automatic tests run on Linux, macOS and Windows with Node.js 20 and 24. They use a stand-in for Claude Code. Real runs have been done on Windows 11 only so far.
 
 ## Try the demo, free of charge
 
