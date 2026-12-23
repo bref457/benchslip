@@ -236,7 +236,7 @@ Ideas, not promises:
 
 - Several tasks in one comparison
 - Support for other coding agents
-- An optional local judge ("Jev/Jeff") that rates task difficulty, outdated rules or the risk of a change
+- An optional judge based on Jev, a hosted decision model, for questions that tests cannot answer. It would not run locally: it would need your own API key and send data such as the diff to the provider
 
 ## License
 
