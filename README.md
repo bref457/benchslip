@@ -63,7 +63,7 @@ npm install -g benchslip
 
 To build it from source instead, see [Development](#development).
 
-Automatic tests run on Linux, macOS and Windows with Node.js 20 and 24. They use a stand-in for Claude Code. Real runs have been done on Windows 11 only so far.
+Automatic tests run on Linux and Windows with Node.js 20 and 24, and after code changes on `main` also on macOS with Node.js 24. They use a stand-in for Claude Code. Real runs have been done on Windows 11 only so far.
 
 ## Try the demo, free of charge
 

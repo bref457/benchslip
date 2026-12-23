@@ -1,0 +1,45 @@
+name: Tests on macOS
+
+# Separate from test.yml: GitHub often has no free macOS runner, and gives up after 15 minutes.
+# Start it by hand before a release, or for a change that may behave differently on macOS.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: macos-latest, Node 24
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      # With the stand-in: Claude Code is not installed here, and nothing is charged.
+      - name: Demo with a stand-in for Claude Code
+        run: npm run demo
+        env:
+          TMPDIR: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+      - name: The demo wrote a report and an image
+        shell: bash
+        run: |
+          mkdir demo-result
+          find "$RUNNER_TEMP" \( -name receipt.png -o -name report.html \) -exec cp {} demo-result/ \;
+          ls -l demo-result
+          test -s demo-result/receipt.png && test -s demo-result/report.html
+      - uses: actions/upload-artifact@v7
+        with:
+          name: demo-macos-latest-node24
+          path: demo-result
+          retention-days: 7
