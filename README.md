@@ -9,6 +9,8 @@
 
 <p align="center"><strong>Stop guessing which agent setup works.</strong></p>
 
+<p align="center"><a href="https://youtu.be/tiwbX9_qLmI">▶ Watch the 32-second video</a></p>
+
 BenchSlip runs the same task on your own repository with several Claude Code setups, checks each result with your own tests, and prints a receipt you can share. A setup is a model, an effort level and a set of rules (CLAUDE.md, skills, plugins, hooks, MCP servers).
 
 The first use case is *unhobbling*: do your heavy, grown rules still help, or do a few lean lines work just as well?
