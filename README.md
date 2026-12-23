@@ -38,6 +38,21 @@ Real runs from 22 December 2026 on a private web app: one small bug fix, three s
 
 All nine runs passed, so cost decided. **What this shows:** for this small task, the big setup cost more and did not lead to a better result. **What it does not show:** which part of the setup made the difference, or that lean rules are enough for harder tasks.
 
+### Where the cost came from
+
+On 23 December 2026, the same bug fix ran again with one part of the setup left out at a time: Claude Sonnet 5.6, four runs per variant, in rotating order. All 16 runs passed.
+
+| Setup | Median cost (estimate) | Range | Median tokens written to cache |
+|---|---|---|---|
+| Full: 132 skills, 8 plugins, 24 MCP servers | $0.295 | $0.288–0.302 | 64,400 |
+| Without the 13 claude.ai connectors | $0.199 | $0.183–0.212 | 39,500 |
+| Without plugins | $0.254 | $0.243–0.261 | 53,200 |
+| Lean: two lines of rules, no plugins or MCP servers | $0.136 | $0.124–0.152 | 20,500 |
+
+**Was it just a warm cache?** Not in this test. Later runs wrote about as much to the cache as the first ones. Without the connectors, Claude Code wrote about 25,000 fewer tokens per run. At list prices that is about $0.10, which is practically the whole difference.
+
+**What this does not show:** that connectors always cost a third more. This was one short task that did not need them, and each run had to write most of its context to the cache again. In long sessions, or when that context is already cached, the relative difference should be smaller. That was not measured.
+
 ## Install
 
 You need Git and [Node.js](https://nodejs.org) 20.12 or newer. For real runs you also need [Claude Code](https://code.claude.com/docs), installed and signed in. The demo works without it.
