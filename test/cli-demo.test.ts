@@ -11,7 +11,7 @@ test('demo works in any folder, free of charge, and leaves nothing outside the t
   mkdirSync(temp);
   const r = await cli(here, home, ['demo'], { TMPDIR: temp, TEMP: temp, TMP: temp, BENCHSLIP_CLAUDE: join(dir, 'missing') });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /Free demo[\s\S]*SIMULATED[\s\S]*Winner: sonnet-lean/);
+  assert.match(r.out, /Free demo[\s\S]*SIMULATED[\s\S]*Winner: sonnet-lean\nIt passed the checks as often as opus-current, at 80% lower estimated cost, and clearly more often than sonnet-current\./);
   assert.deepEqual(readdirSync(here), []);
   assert.ok(!existsSync(home), 'the results folder of the user stays untouched');
   const report = comparisonDir(join(temp, readdirSync(temp).find((n) => n.startsWith('benchslip-demo-'))!, 'benchslip-home'));

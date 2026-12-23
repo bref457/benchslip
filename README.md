@@ -62,13 +62,13 @@ The demo compares three variants on a tiny project with a built-in bug. A stand-
 
 ```text
 Winner: sonnet-lean
-It passed the checks as often as opus-current, at 80% lower estimated cost.
-One run per variant: a signal, not proof. A second run can turn out differently.
+It passed the checks as often as opus-current, at 80% lower estimated cost, and clearly more often than sonnet-current.
+3 runs per variant: a stronger signal, still not proof for other tasks.
 ```
 
 At the end the report opens in your browser. `--no-open` prevents that. The demo works in a temporary folder and does not touch your projects.
 
-To run the same demo with your real Claude Code, use `npx benchslip demo --real`. It shows the limits and asks before it starts. **It counts towards your plan.**
+To run the same demo with your real Claude Code, use `npx benchslip demo --real`. That is 9 runs. It shows the limits and asks before it starts. **It counts towards your plan.**
 
 ## Use it on your repository
 
@@ -145,7 +145,7 @@ See [`examples/unhobble.config.json`](https://github.com/bref457/benchslip/blob/
 | `protectedPaths` | Files the checks rely on. A variant that changes them cannot win |
 | `allowedCommands` | Commands the agent may run in addition to the checks |
 | `limits` | Cost and time per run, and time per setup or check command |
-| `repeats` | Runs per variant. 1 is a first signal, 3 or more is better. Best is a multiple of the number of variants |
+| `repeats` | Runs per variant. 1 only shows numbers, a winner needs at least 2, better 3 or more. Best is a multiple of the number of variants |
 | `ruleProfiles` | See below |
 | `variants` | `name`, `model`, `effort` (optional) and `rules` |
 | `report.includeTaskText` | Off by default. Puts the task text into the details of the report |
@@ -162,12 +162,14 @@ Your real rule files are never changed. Each slip lists which rule files were re
 
 ## How a winner is chosen
 
-1. Only variants that passed all checks at least once and left protected paths alone can win.
-2. The higher pass rate wins.
-3. Then the lower median cost.
-4. If costs are within 10%, the lower median time wins.
+A winner has to beat **every** other variant in one of two ways:
 
-If runs are missing, nobody passed or it is a tie, there is no winner. Size of the change is shown, but does not count.
+1. **It passed the checks clearly more often.** The gap must be so big that chance alone would produce it in at most 5% of cases (one-sided Fisher's exact test). With 3 runs per variant only 3 of 3 against 0 of 3 is enough, with 4 only 4 of 4 against 0 of 4, with 6 also 6 of 6 against 2 of 6. With 2 runs it is never enough.
+2. **It passed at least as often and was clearly cheaper.** The median cost must be at least 15% lower, and its most expensive run must cost less than the cheapest run of the other variant. `diet` uses the same line.
+
+Otherwise the report says "No clear winner" and why. There is also no winner with one run per variant, if runs are missing, if nobody passed, or for a variant that changed protected paths. Time and size of the change are shown, but do not count.
+
+"Clear" is a line drawn in advance, not proof. The more variants you compare, the easier one of them looks better by chance.
 
 A run that hits *your* cost or time limit counts as not passed. A run that hits the *account* limit, or fails because of an API error, is invalid and gets repeated.
 

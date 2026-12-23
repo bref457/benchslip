@@ -19,7 +19,7 @@ import { imageHeight, imagePage, IMAGE_WIDTH } from './receipt.js';
 import { buildReport, reportHtml, reportMarkdown } from './report.js';
 import { needsFix, usd } from './slip.js';
 import { detectInstalled, SETUP_GROUPS } from './setup.js';
-import { findComparison, loadSlips, type Comparison } from './store.js';
+import { balancedRepeats, findComparison, loadSlips, type Comparison } from './store.js';
 import { VERSION } from './version.js';
 
 const HELP = `BenchSlip ${VERSION}
@@ -150,6 +150,7 @@ async function run(configPath: string, values: { yes?: boolean; keep?: boolean; 
     log(`Task          ${config.task.title}`);
     for (const v of config.variants) log(`Variant       ${v.name}: ${v.model}, ${v.effort ?? 'default'} effort${diet ? '' : `, ${v.rules} rules`}`);
     if (diet) log(`Note: "diet" makes its own variants with ${config.repeats} runs each. "variants" and "repeats" of the config do not apply.`);
+    if (config.repeats === 1) log(`Note: one run per variant shows numbers, but names no winner. For that, set "repeats" to ${balancedRepeats(config.variants.length)}.`);
     if (repo.dirtyFiles) log(`Note: ${repo.dirtyFiles} uncommitted changes are not part of the comparison.`);
     if (config.protectedPaths.length === 0) log('Note: no protected paths. An agent could pass the checks by changing them.');
     if (process.env['CLAUDECODE']) log('Note: you are inside a Claude Code session. A normal terminal gives cleaner results.');

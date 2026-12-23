@@ -1,13 +1,10 @@
 import type { Config } from './config.js';
 import { UserError } from './errors.js';
-import type { VariantSummary } from './rank.js';
+import { CLEAR_SAVING, saving, type VariantSummary } from './rank.js';
 import { loadedFrom, SETUP_GROUPS, type Installed, type Loaded, type SetupGroup } from './setup.js';
 import { balancedRepeats, planRuns, type Comparison } from './store.js';
 
 export const FULL = 'full';
-
-/** A saving below this share does not count as clear. Set before the first test, see the README. */
-export const CLEAR_SAVING = 0.15;
 
 export function parseGroups(only: string | undefined): SetupGroup[] {
   if (only === undefined) return [...SETUP_GROUPS];
@@ -98,10 +95,10 @@ export function judgeDiet(c: Pick<Comparison, 'config'>, all: VariantSummary[]):
 function judge(full: VariantSummary, v: VariantSummary): Pick<GroupResult, 'state' | 'text'> {
   if ([full, v].some((s) => !loadedTheSame(s))) return { state: 'unknown', text: 'no judgement, the setup was not the same in every run' };
   if (v.passRate < full.passRate) return { state: 'keep', text: `keep, passed ${v.passed}/${v.valid} without and ${full.passed}/${full.valid} with` };
-  if (!full.cost || !v.cost || full.cost.median <= 0) return { state: 'unknown', text: 'no judgement, cost was not available for every run' };
-  const saved = 1 - v.cost.median / full.cost.median;
-  const apart = v.cost.max < full.cost.min;
-  if (saved >= CLEAR_SAVING && apart) return { state: 'clear', text: `${Math.round(saved * 100)}% cheaper without, clear saving` };
+  const s = saving(v, full);
+  if (!s) return { state: 'unknown', text: 'no judgement, cost was not available for every run' };
+  const saved = s.share;
+  if (s.clear) return { state: 'clear', text: `${Math.round(saved * 100)}% cheaper without, clear saving` };
   if (saved < 0.01) return { state: 'not-clear', text: saved > -0.01 ? 'about the same cost without' : `${Math.round(-saved * 100)}% more expensive without` };
   const why = saved < CLEAR_SAVING ? `below the ${CLEAR_SAVING * 100}% line` : 'the costs of single runs overlap';
   // 14.8% must not read like the 15% it missed.

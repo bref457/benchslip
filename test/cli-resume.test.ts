@@ -9,6 +9,7 @@ test('account limit: stops, names no winner, and --resume runs only what is miss
   const dir = tempDir(t);
   const repo = demoRepo(dir);
   const home = join(dir, 'home');
+  editConfig(repo, (c) => (c.repeats = 2));
   const flag = join(dir, 'limit');
   writeFileSync(flag, '');
   const env = { BENCHSLIP_SIMULATION: JSON.stringify({ sonnet: { action: 'limit' } }), BENCHSLIP_SIMULATION_LIMIT_ONCE: flag };
