@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { findClaude } from './claude.js';
 import { assertReady, runMissing, startComparison } from './compare.js';
 import { CONFIG_NAME, loadConfig } from './config.js';
+import { prepareDemo } from './demo.js';
 import { UserError } from './errors.js';
 import { inspectRepo } from './git.js';
 import { initConfig } from './init.js';
@@ -23,6 +24,7 @@ const HELP = `BenchSlip ${VERSION}
 Stop guessing which agent setup works.
 
 Usage:
+  benchslip demo   [--no-open]               Try it on a tiny project, free, without Claude Code
   benchslip init   [--dir <folder>]          Write ${CONFIG_NAME}
   benchslip run    [--yes] [--keep]          Compare all variants, then open the report
   benchslip run    --resume [--id <id>]      Finish an interrupted comparison
@@ -33,7 +35,8 @@ Options:
   --yes             Start without asking
   --keep            Keep the clones after the runs
   --open            With "report": open it in your browser
-  --no-open         With "run": do not open the report afterwards
+  --no-open         With "run" and "demo": do not open the report afterwards
+  --real            With "demo": use your own Claude Code, counts towards your plan
   --help, --version
 
 Runs start your own Claude Code and use your plan. BenchSlip sends nothing anywhere.
@@ -47,6 +50,7 @@ async function main(argv: string[]): Promise<number> {
   const command = positionals[0];
   if (values.help || !command) return log(HELP), values.help ? 0 : 1;
   if (positionals.length > 1) throw new UserError(`Unexpected argument "${positionals[1]}". See "benchslip --help".`);
+  if (values.real && command !== 'demo') throw new UserError('--real works with "demo". "run" always starts your own Claude Code.');
   const configPath = resolve(values.config ?? CONFIG_NAME);
 
   if (command === 'init') {
@@ -57,6 +61,17 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
   if (command === 'run') return run(configPath, values);
+  if (command === 'demo') {
+    const real = values.real ?? false;
+    const demo = prepareDemo(real);
+    for (const [k, v] of Object.entries(demo.env)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    if (!real) log('Free demo: a stand-in replaces Claude Code, and all costs and times are invented.');
+    log(`Demo repository: ${demo.repo}\n`);
+    return run(demo.configPath, { yes: values.yes ?? !real, keep: values.keep, 'no-open': values['no-open'] });
+  }
   if (command === 'report') {
     const config = loadConfig(configPath);
     const { dir, comparison } = findComparison(inspectRepo(config.repo, 'HEAD').root, values.id);
@@ -80,6 +95,7 @@ function readArgs(argv: string[]) {
         keep: { type: 'boolean' },
         open: { type: 'boolean' },
         'no-open': { type: 'boolean' },
+        real: { type: 'boolean' },
         resume: { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },

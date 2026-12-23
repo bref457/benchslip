@@ -1,9 +1,9 @@
-<h1 align="center"><img src="assets/benchslip-logo-bs-lockup.png" alt="BenchSlip" width="420"></h1>
+<h1 align="center"><img src="https://raw.githubusercontent.com/bref457/benchslip/main/assets/benchslip-logo-bs-lockup.png" alt="BenchSlip" width="420"></h1>
 
 <p align="center">
   <a href="https://github.com/bref457/benchslip/actions/workflows/test.yml"><img src="https://github.com/bref457/benchslip/actions/workflows/test.yml/badge.svg?branch=main" alt="Tests"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
-  <a href="package.json"><img src="https://img.shields.io/badge/version-0.1.0-blue" alt="Version 0.1.0"></a>
+  <a href="https://github.com/bref457/benchslip/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+  <a href="https://github.com/bref457/benchslip/blob/main/package.json"><img src="https://img.shields.io/badge/version-0.1.0-blue" alt="Version 0.1.0"></a>
   <a href="#install"><img src="https://img.shields.io/badge/node-20.12%2B-339933" alt="Node.js 20.12 or newer"></a>
 </p>
 
@@ -28,7 +28,7 @@ More in [What BenchSlip does not promise](#what-benchslip-does-not-promise).
 ## A real example
 
 <p align="center">
-  <img src="assets/example-receipt.png" alt="Receipt of a comparison with 9 runs. opus-current: 3 of 3 passed, $0.64, 53.2s. sonnet-current: 3 of 3 passed, $0.29, 40.2s. Winner sonnet-lean: 3 of 3 passed, $0.12, 39.7s. Total estimate $3.22." width="400">
+  <img src="https://raw.githubusercontent.com/bref457/benchslip/main/assets/example-receipt.png" alt="Receipt of a comparison with 9 runs. opus-current: 3 of 3 passed, $0.64, 53.2s. sonnet-current: 3 of 3 passed, $0.29, 40.2s. Winner sonnet-lean: 3 of 3 passed, $0.12, 39.7s. Total estimate $3.22." width="400">
 </p>
 
 Real runs from 22 December 2026 on a private web app: one small bug fix, three setups, three runs each.
@@ -42,25 +42,21 @@ All nine runs passed, so cost decided. **What this shows:** for this small task,
 
 You need Git and [Node.js](https://nodejs.org) 20.12 or newer. For real runs you also need [Claude Code](https://code.claude.com/docs), installed and signed in. The demo works without it.
 
-BenchSlip is not on npm yet, so build it from source:
-
 ```bash
-git clone https://github.com/bref457/benchslip.git
-cd benchslip
-npm install
-npm run build
-npm link
+npm install -g benchslip
 ```
 
-`npm link` makes the `benchslip` command available everywhere. If you prefer not to, write `node /path/to/benchslip/dist/cli.js` instead of `benchslip`.
+To build it from source instead, see [Development](#development).
 
 Automatic tests run on Linux, macOS and Windows with Node.js 20 and 24. They use a stand-in for Claude Code. Real runs have been done on Windows 11 only so far.
 
 ## Try the demo, free of charge
 
 ```bash
-npm run demo
+npx benchslip demo
 ```
+
+This also works without installing BenchSlip first.
 
 The demo compares three variants on a tiny project with a built-in bug. A stand-in replaces Claude Code, so it costs nothing, **its numbers are invented**, and the receipt says so:
 
@@ -70,9 +66,9 @@ It passed the checks as often as opus-current, at 80% lower estimated cost.
 One run per variant: a signal, not proof. A second run can turn out differently.
 ```
 
-At the end the report opens in your browser. `npm run demo -- --no-open` prevents that.
+At the end the report opens in your browser. `--no-open` prevents that. The demo works in a temporary folder and does not touch your projects.
 
-To run the same demo with your real Claude Code, use `node scripts/demo.mjs --real`. It shows the limits and asks before it starts. **It counts towards your plan.**
+To run the same demo with your real Claude Code, use `npx benchslip demo --real`. It shows the limits and asks before it starts. **It counts towards your plan.**
 
 ## Use it on your repository
 
@@ -108,7 +104,7 @@ An installed Chrome, Edge or Chromium draws the image, without a window and with
 
 ## Configuration
 
-See [`examples/unhobble.config.json`](examples/unhobble.config.json) for a complete file.
+See [`examples/unhobble.config.json`](https://github.com/bref457/benchslip/blob/main/examples/unhobble.config.json) for a complete file.
 
 | Setting | Meaning |
 |---|---|
@@ -165,8 +161,19 @@ BenchSlip itself makes no network requests. Claude Code does, and so may your ow
 ## Development
 
 ```bash
+git clone https://github.com/bref457/benchslip.git
+cd benchslip
+npm install
+npm run build
+npm link
+```
+
+`npm link` makes the `benchslip` command available everywhere. If you prefer not to, write `node /path/to/benchslip/dist/cli.js` instead of `benchslip`.
+
+```bash
 npm run typecheck
 npm test
+npm run demo
 ```
 
 The tests use the stand-in in `examples/demo/simulated-claude.mjs` and never start Claude Code. Setting `BENCHSLIP_CLAUDE` to its path does the same by hand; `BENCHSLIP_HOME` moves the results folder.

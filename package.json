@@ -14,8 +14,6 @@
   "files": [
     "dist",
     "examples",
-    "assets/benchslip-logo-bs-lockup.png",
-    "assets/example-receipt.png",
     "README.md",
     "LICENSE"
   ],
@@ -26,7 +24,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json --noEmit",
     "test": "tsc -p tsconfig.test.json && node scripts/test.mjs",
-    "demo": "npm run build && node scripts/demo.mjs",
+    "demo": "npm run build && node dist/cli.js demo",
     "prepublishOnly": "npm run build && npm test"
   },
   "keywords": [
