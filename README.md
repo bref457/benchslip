@@ -40,7 +40,7 @@ All nine runs passed, so cost decided. **What this shows:** for this small task,
 
 ### Where the cost came from
 
-On 23 December 2026, the same bug fix ran again with one part of the setup left out at a time: Claude Sonnet 5.6, four runs per variant, in rotating order. All 16 runs passed.
+On 23 December 2026, the same bug fix ran again: the full setup, the same setup without connectors or without plugins, and a lean one. Claude Sonnet 5.6, four runs per variant, in rotating order. All 16 runs passed.
 
 | Setup | Median cost (estimate) | Range | Median tokens written to cache |
 |---|---|---|---|
