@@ -4,6 +4,7 @@ import type { VariantConfig } from './config.js';
 import { UserError } from './errors.js';
 import { childEnv, launch, runProcess } from './proc.js';
 import { outsideRuleFiles } from './rules.js';
+import type { Loaded } from './setup.js';
 
 export const CLAIM_INSTRUCTION =
   'End your final message with exactly one last line: "BENCHSLIP: done" if the task is complete, or "BENCHSLIP: not-done" if it is not.';
@@ -58,6 +59,8 @@ export interface AgentRequest {
   claude: ClaudeCommand;
   variant: VariantConfig;
   inheritRules: boolean;
+  /** Extra settings that leave out parts of the setup. */
+  switches?: Record<string, unknown> | undefined;
   taskText: string;
   clone: string;
   /** Folder for the settings file, outside the clone. */
@@ -75,7 +78,7 @@ export const DENIED_COMMANDS = [
   'npm publish', 'pnpm publish', 'yarn publish', 'yarn npm publish',
 ];
 
-export function buildSettings(r: Pick<AgentRequest, 'allowedCommands' | 'inheritRules' | 'clone'>): object {
+export function buildSettings(r: Pick<AgentRequest, 'allowedCommands' | 'inheritRules' | 'clone' | 'switches'>): object {
   const allow = new Set<string>();
   // Claude Code checks each part of a chained command on its own.
   for (const full of r.allowedCommands) {
@@ -89,6 +92,7 @@ export function buildSettings(r: Pick<AgentRequest, 'allowedCommands' | 'inherit
   // Deny rules win over every allow rule, including a global "Bash(*)" of the user.
   const deny = ['Bash', 'PowerShell'].flatMap((t) => DENIED_COMMANDS.flatMap((c) => [`${t}(${c})`, `${t}(${c} *)`]));
   return {
+    ...r.switches,
     permissions: { allow: [...allow], deny },
     ...(r.inheritRules ? {} : { claudeMdExcludes: outsideRuleFiles(r.clone) }),
   };
@@ -186,7 +190,7 @@ export interface AgentOutcome {
   deniedActions: string[];
   /** Shell commands seen in the output of the agent. Only very long ones are shortened, and marked. */
   commands: string[];
-  loaded: { skills: number; plugins: string[]; mcpServers: string[] } | null;
+  loaded: Loaded | null;
 }
 
 export async function runAgent(r: AgentRequest): Promise<AgentOutcome> {

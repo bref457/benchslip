@@ -18,6 +18,14 @@ _Avoid_: Setup, Kandidat, Konfiguration
 Alle Regeln, die ein Agent in einem Run sieht: die Regeln im Repo und die globalen Regeln des Nutzers, inklusive Skills, Plugins und Hooks.
 _Avoid_: Ruleset, CLAUDE.md (ist nur ein Teil davon)
 
+**Setup Group**:
+Ein Teil des täglichen Setups, den ein Rule Profile als Ganzes weglassen kann: Konnektoren, Plugins oder eigene MCP-Server.
+_Avoid_: Kategorie, Modul
+
+**Diet**:
+Eine Comparison aus dem vollen Setup und je einer Variant ohne eine Setup Group. Sie beurteilt jede Gruppe einzeln und kennt keinen Winner.
+_Avoid_: Context Diet (Arbeitstitel), Optimierung
+
 **Run**:
 Ein einzelner Versuch einer Variant an der Task, in einem eigenen Klon.
 _Avoid_: Test, Durchgang, Session

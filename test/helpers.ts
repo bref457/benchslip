@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { Slip } from '../src/slip.js';
@@ -87,4 +87,21 @@ export function makeSlip(over: { variant?: string; cost?: number | null; ms?: nu
     checks: [{ name: 'test', command: 'npm test', exitCode: 0, timedOut: false, passed: over.checkPassed ?? passed, durationMs: 1, excerpt: '' }],
     checksStale: false, warnings: [],
   };
+}
+
+export const SETUP = { plugins: ['a@market', 'b@synced', 'repo@market'], mcpServers: ['claude.ai Gmail', 'home', 'of-repo'] };
+/** The stand-in solves the task in every variant, at these prices. */
+export const CHEAP = { opus: { cost: 0.4 }, 'opus-without-connectors': { cost: 0.2 }, 'opus-without-plugins': { cost: 0.38 }, 'opus-without-mcp-servers': { cost: 0.2 } };
+
+/** A demo repository and a stand-in that pretends to have a setup. `started` returns what it was started with. */
+export function prepareDiet(t: Parameters<typeof tempDir>[0]) {
+  const dir = tempDir(t);
+  const repo = demoRepo(dir);
+  const log = join(dir, 'log');
+  const claudeConfig = join(dir, 'claude-config');
+  mkdirSync(claudeConfig);
+  writeFileSync(join(claudeConfig, '.claude.json'), JSON.stringify({ mcpServers: { home: { headers: { Authorization: 'Bearer very-private' } } } }));
+  const env = (setup: object, plan: object) => ({ CLAUDE_CONFIG_DIR: claudeConfig, BENCHSLIP_SIMULATION_SETUP: JSON.stringify(setup), BENCHSLIP_SIMULATION: JSON.stringify(plan), BENCHSLIP_SIMULATION_LOG: log });
+  const started = () => readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  return { dir, repo, home: join(dir, 'home'), env, started };
 }

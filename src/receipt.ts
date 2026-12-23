@@ -12,7 +12,7 @@ const LINES_THAT_FIT = 7;
 export function receiptHtml(r: ReportData): string {
   const k = r.receipt;
   const lines = k.lines.map(
-    (x) => `<li${x.winner ? ' class="win"' : ''}><span class="name">${e(x.name)}</span><span>${e(x.score)}</span><span class="cost">${e(x.cost)}</span><small>${e([x.winner && 'WINNER', x.note].filter(Boolean).join(' · '))}</small></li>`,
+    (x) => `<li${x.winner ? ' class="win"' : ''}><span class="name">${e(x.name)}</span><span>${e(x.score)}</span><span class="cost">${e(x.cost)}</span><small>${e([x.tag, x.note].filter(Boolean).join(' · '))}</small></li>`,
   );
   return `<article class="receipt" id="receipt">
 ${r.simulated ? '<p class="sim">SIMULATED AGENT. A stand-in replaced Claude Code. These numbers measure nothing.</p>' : ''}

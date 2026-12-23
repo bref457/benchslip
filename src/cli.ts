@@ -7,6 +7,7 @@ import { findClaude } from './claude.js';
 import { assertReady, runMissing, startComparison } from './compare.js';
 import { CONFIG_NAME, loadConfig } from './config.js';
 import { prepareDemo } from './demo.js';
+import { dietConfig, groupOf, parseGroups } from './diet.js';
 import { UserError } from './errors.js';
 import { inspectRepo } from './git.js';
 import { initConfig } from './init.js';
@@ -16,7 +17,8 @@ import { killRunning } from './proc.js';
 import { broadPermissions } from './rules.js';
 import { imageHeight, imagePage, IMAGE_WIDTH } from './receipt.js';
 import { buildReport, reportHtml, reportMarkdown } from './report.js';
-import { usd } from './slip.js';
+import { needsFix, usd } from './slip.js';
+import { detectInstalled, SETUP_GROUPS } from './setup.js';
 import { findComparison, loadSlips, type Comparison } from './store.js';
 import { VERSION } from './version.js';
 
@@ -28,14 +30,16 @@ Usage:
   benchslip init   [--dir <folder>]          Write ${CONFIG_NAME}
   benchslip run    [--yes] [--keep]          Compare all variants, then open the report
   benchslip run    --resume [--id <id>]      Finish an interrupted comparison
+  benchslip diet   [--only <groups>]         Which parts of your setup cost without helping?
   benchslip report [--open] [--id <id>]      Write the report (HTML, Markdown, image)
 
 Options:
   --config <file>   Config file (default: ./${CONFIG_NAME})
+  --only <groups>   With "diet": ${SETUP_GROUPS.join(', ')} (separate with commas)
   --yes             Start without asking
   --keep            Keep the clones after the runs
   --open            With "report": open it in your browser
-  --no-open         With "run" and "demo": do not open the report afterwards
+  --no-open         With "run", "diet" and "demo": do not open the report afterwards
   --real            With "demo": use your own Claude Code, counts towards your plan
   --help, --version
 
@@ -51,6 +55,7 @@ async function main(argv: string[]): Promise<number> {
   if (values.help || !command) return log(HELP), values.help ? 0 : 1;
   if (positionals.length > 1) throw new UserError(`Unexpected argument "${positionals[1]}". See "benchslip --help".`);
   if (values.real && command !== 'demo') throw new UserError('--real works with "demo". "run" always starts your own Claude Code.');
+  if (values.only !== undefined && command !== 'diet') throw new UserError('--only works with "diet".');
   const configPath = resolve(values.config ?? CONFIG_NAME);
 
   if (command === 'init') {
@@ -61,6 +66,10 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
   if (command === 'run') return run(configPath, values);
+  if (command === 'diet') {
+    if (values.resume) throw new UserError('Continue a diet with "benchslip run --resume".');
+    return run(configPath, values, true);
+  }
   if (command === 'demo') {
     const real = values.real ?? false;
     const demo = prepareDemo(real);
@@ -91,6 +100,7 @@ function readArgs(argv: string[]) {
         dir: { type: 'string' },
         config: { type: 'string' },
         id: { type: 'string' },
+        only: { type: 'string' },
         yes: { type: 'boolean' },
         keep: { type: 'boolean' },
         open: { type: 'boolean' },
@@ -106,10 +116,11 @@ function readArgs(argv: string[]) {
   }
 }
 
-async function run(configPath: string, values: { yes?: boolean; keep?: boolean; resume?: boolean; id?: string; open?: boolean; 'no-open'?: boolean }): Promise<number> {
+async function run(configPath: string, values: { yes?: boolean; keep?: boolean; resume?: boolean; id?: string; open?: boolean; 'no-open'?: boolean; only?: string }, diet = false): Promise<number> {
   if (values.open) throw new UserError('--open works with "report". "run" opens the report by itself, unless you pass --no-open.');
   if (values.id && !values.resume) throw new UserError('--id works with "run --resume" and "report".');
-  const config = loadConfig(configPath);
+  const groups = diet ? parseGroups(values.only) : [];
+  let config = loadConfig(configPath);
   const claude = findClaude();
   const autoOpen = opensByItself({ noOpen: values['no-open'] ?? false, isTTY: process.stdout.isTTY ?? false, env: process.env });
   let dir: string;
@@ -131,24 +142,28 @@ async function run(configPath: string, values: { yes?: boolean; keep?: boolean; 
   } else {
     assertReady(config);
     const repo = inspectRepo(config.repo, config.startRef);
+    const needed = diet || config.variants.some((v) => config.ruleProfiles[v.rules]!.without.length);
+    const installed = needed ? await detectInstalled(claude, repo.root, repo.commit) : null;
+    if (diet) config = dietConfig(config, groups, installed!);
     log(`Repository    ${repo.root}`);
     log(`Start commit  ${repo.commit.slice(0, 7)} ${repo.subject}`);
     log(`Task          ${config.task.title}`);
-    for (const v of config.variants) log(`Variant       ${v.name}: ${v.model}, ${v.effort ?? 'default'} effort, ${v.rules} rules`);
+    for (const v of config.variants) log(`Variant       ${v.name}: ${v.model}, ${v.effort ?? 'default'} effort${diet ? '' : `, ${v.rules} rules`}`);
+    if (diet) log(`Note: "diet" makes its own variants with ${config.repeats} runs each. "variants" and "repeats" of the config do not apply.`);
     if (repo.dirtyFiles) log(`Note: ${repo.dirtyFiles} uncommitted changes are not part of the comparison.`);
     if (config.protectedPaths.length === 0) log('Note: no protected paths. An agent could pass the checks by changing them.');
     if (process.env['CLAUDECODE']) log('Note: you are inside a Claude Code session. A normal terminal gives cleaner results.');
     if (!(await confirm(config, config.variants.length * config.repeats, claude.simulated, values.yes))) return 1;
-    ({ dir, comparison } = await startComparison(config, repo, claude, log));
+    ({ dir, comparison } = await startComparison(config, repo, claude, log, { installed, diet }));
   }
 
   const complete = await runMissing(dir, comparison, { claude, keep: values.keep ?? false, log });
   const html = await writeReport(dir, comparison, config.report);
   if (autoOpen) await showReport(html);
   if (!complete) {
-    const failed = [...loadSlips(dir, comparison).values()].some((s) => s.slip?.agent.status === 'agent-error');
+    const failed = [...loadSlips(dir, comparison).values()].some((s) => s.slip && needsFix(s.slip));
     log(failed
-      ? 'Fix the cause first. "benchslip run --resume" keeps the original settings; after a change to the task or the rules, start a new run.'
+      ? 'Fix the cause first. "benchslip run --resume" keeps the original settings; after a change to the task, the rules or your setup, start a new one.'
       : 'Continue later with "benchslip run --resume". Finished runs are kept.');
   }
   return complete ? 0 : 2;
@@ -196,9 +211,16 @@ async function writeReport(dir: string, c: Comparison, show: Comparison['config'
   writeFileSync(join(dir, 'report.md'), reportMarkdown(data));
   log();
   log(data.headline);
-  log(data.verdict.reason);
+  log(data.reason);
+  data.groups.forEach((g) => log(`  ${g}`));
   log(data.signal);
   log();
+  // Only here, not in the report: names of plugins and servers can be private, and reports are made for sharing.
+  for (const row of c.diet && !c.simulated ? data.rows.filter((r) => r.winner) : []) {
+    log(`To leave out ${groupOf(c, row.name)} in this project, add this to .claude/settings.local.json:`);
+    log(JSON.stringify(c.profiles[c.config.variants.find((v) => v.name === row.name)!.rules]!.switches, null, 2));
+    log();
+  }
   log(`Report  ${html}`);
   log(`        ${join(dirname(html), 'report.md')}`);
   if (drawn === 'written') log(`Image   ${image}`);

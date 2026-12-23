@@ -5,10 +5,12 @@ import { protectedChanges, runChecks } from './checks.js';
 import { blockPush, claudeVersion, runAgent, withoutLogins, type AgentOutcome, type ClaudeCommand } from './claude.js';
 import { CONFIG_NAME, TASK_PLACEHOLDER, type Config } from './config.js';
 import { UserError } from './errors.js';
+import { dropEmptyGroups, FULL } from './diet.js';
 import type { RepoState } from './git.js';
 import { childEnv, runProcess, plainEnd } from './proc.js';
 import { createRedactor, redactDeep } from './redact.js';
 import { applyProfile, broadPermissions, resolveProfile, type AppliedRules } from './rules.js';
+import { setupProblem, type Installed, type Loaded } from './setup.js';
 import { duration, plural, slipMarkdown, usd, type Slip } from './slip.js';
 import { loadSlips, newId, planRuns, repoFolder, saveComparison, writeJson, type Comparison, type PlannedRun } from './store.js';
 import { VERSION } from './version.js';
@@ -22,8 +24,8 @@ export function assertReady(config: Config): void {
 }
 
 /** Prepares a comparison and runs the checks once on the untouched start commit. No agent runs yet. */
-export async function startComparison(config: Config, repo: RepoState, claude: ClaudeCommand, log: Log): Promise<{ dir: string; comparison: Comparison }> {
-  const profiles = Object.fromEntries(Object.entries(config.ruleProfiles).map(([name, p]) => [name, resolveProfile(name, p)]));
+export async function startComparison(config: Config, repo: RepoState, claude: ClaudeCommand, log: Log, setup: { installed: Installed | null; diet: boolean }): Promise<{ dir: string; comparison: Comparison }> {
+  const profiles = Object.fromEntries(Object.entries(config.ruleProfiles).map(([name, p]) => [name, resolveProfile(name, p, setup.installed)]));
   const id = newId();
   const dir = join(repoFolder(repo.root), id);
   const comparison: Comparison = {
@@ -36,6 +38,7 @@ export async function startComparison(config: Config, repo: RepoState, claude: C
     profiles,
     runs: planRuns(config),
     simulated: claude.simulated,
+    ...(setup.diet ? { diet: true } : {}),
     baseline: [],
   };
 
@@ -73,18 +76,35 @@ export async function runMissing(dir: string, c: Comparison, o: RunOptions): Pro
   if (earlier && earlier.claudeCodeVersion !== version) {
     o.log(`Warning: earlier runs used Claude Code ${earlier.claudeCodeVersion ?? 'unknown'}, now it is ${version ?? 'unknown'}.`);
   }
-  for (const [i, planned] of c.runs.entries()) {
-    const known = slips.get(planned.runId)!;
-    if (known.slip?.valid) continue;
+  // What the first run with the full setup loaded. Every other run of a diet is held against it.
+  let full = c.diet ? (c.runs.map((r) => slips.get(r.runId)?.slip).find((s) => s?.valid && s.variant.name === FULL)?.agent.loaded ?? null) : null;
+  if (full) trimDiet(dir, c, full, o.log);
+  // Not a loop over a copy of the plan: a diet can drop variants after its first run.
+  for (let i = 0; i < c.runs.length; i++) {
+    const planned = c.runs[i]!;
+    const known = slips.get(planned.runId);
+    if (known?.slip?.valid) continue;
     o.log(`Run ${i + 1}/${c.runs.length}: ${planned.runId} ...`);
-    const slip = await runOne(dir, c, planned, known.attempts + 1, version, o);
+    const slip = await runOne(dir, c, planned, (known?.attempts ?? 0) + 1, version, full, o);
     o.log(`  ${describe(slip)}`);
     if (!slip.valid) {
       o.log(`  Stopped: ${slip.invalidReason}`);
       return false;
     }
+    if (c.diet && !full) {
+      full = slip.agent.loaded;
+      if (full) trimDiet(dir, c, full, o.log);
+    }
   }
   return true;
+}
+
+/** The first planned run has the full setup, so it stays first when the plan shrinks. */
+function trimDiet(dir: string, c: Comparison, full: Loaded, log: Log): void {
+  const dropped = dropEmptyGroups(c, full);
+  if (!dropped.length) return;
+  saveComparison(dir, c);
+  log(`  Your setup loaded no ${dropped.join(' and no ')}, so there is nothing to leave out there. ${plural(c.runs.length, 'run')} in total now.`);
 }
 
 function describe(s: Slip): string {
@@ -93,7 +113,7 @@ function describe(s: Slip): string {
   return `${s.passed ? 'passed' : 'not passed'}  ${checks}  ${usd(s.agent.costUsd)} (estimate)  ${duration(s.agent.durationMs)}`;
 }
 
-async function runOne(dir: string, c: Comparison, planned: PlannedRun, attempt: number, version: string | null, o: RunOptions): Promise<Slip> {
+async function runOne(dir: string, c: Comparison, planned: PlannedRun, attempt: number, version: string | null, full: Loaded | null, o: RunOptions): Promise<Slip> {
   const { config } = c;
   const variant = config.variants.find((v) => v.name === planned.variant)!;
   const profile = c.profiles[variant.rules]!;
@@ -110,6 +130,7 @@ async function runOne(dir: string, c: Comparison, planned: PlannedRun, attempt: 
     let after = '';
     let checks: Slip['checks'] = [];
     let checksStale = false;
+    let wrongSetup = false;
 
     if (!invalidReason) {
       hideConfig(c, ws);
@@ -119,6 +140,7 @@ async function runOne(dir: string, c: Comparison, planned: PlannedRun, attempt: 
         claude: o.claude,
         variant,
         inheritRules: profile.inherit,
+        switches: profile.switches,
         taskText: config.task.text,
         clone: ws.clone,
         workDir: ws.dir,
@@ -130,6 +152,10 @@ async function runOne(dir: string, c: Comparison, planned: PlannedRun, attempt: 
       after = snapshot(ws, base);
       if (agent.status === 'account-limit') invalidReason = 'The account limit of Claude Code was reached.';
       if (agent.status === 'agent-error') invalidReason = `Claude Code reported an error: ${agent.error}`;
+      if (!invalidReason && (c.diet || profile.without?.length)) {
+        invalidReason = setupProblem(profile.without ?? [], agent.loaded, full);
+        wrongSetup = invalidReason !== null;
+      }
     }
     const files = base ? changedFiles(ws, base, after) : [];
     const touched = base ? protectedChanges(ws, base, after, files, config.protectedPaths, config.checks) : [];
@@ -164,6 +190,7 @@ async function runOne(dir: string, c: Comparison, planned: PlannedRun, attempt: 
         model: variant.model,
         requestedEffort: variant.effort,
         ruleProfile: variant.rules,
+        ...(profile.without?.length ? { without: profile.without } : {}),
         globalRules: profile.inherit,
         broadPermissions: profile.inherit ? broadPermissions() : [],
         ruleFilesRemoved: applied.removed,
@@ -173,6 +200,7 @@ async function runOne(dir: string, c: Comparison, planned: PlannedRun, attempt: 
       limits: { maxCostUsd: config.limits.maxCostUsdPerRun, timeoutMinutes: config.limits.timeoutMinutesPerRun },
       valid: !invalidReason,
       invalidReason: invalidReason && redact(invalidReason),
+      ...(wrongSetup ? { wrongSetup } : {}),
       passed: !invalidReason && agent.status === 'completed' && checks.every((k) => k.passed) && touched.length === 0,
       agent: redactDeep(agent, redact),
       changes: {

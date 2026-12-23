@@ -21,6 +21,8 @@ export interface Slip {
     model: string;
     requestedEffort: string | null;
     ruleProfile: string;
+    /** Parts of the global setup this variant leaves out. Missing in older slips. */
+    without?: string[];
     globalRules: boolean;
     /** Global allow rules that open a whole tool. Missing in slips from before this was recorded. */
     broadPermissions?: string[];
@@ -32,6 +34,8 @@ export interface Slip {
   /** valid: says something about the variant. An invalid run is repeated, never counted as lost. */
   valid: boolean;
   invalidReason: string | null;
+  /** true if the run is invalid because Claude Code loaded something else than this variant should have. */
+  wrongSetup?: boolean;
   passed: boolean;
   agent: AgentOutcome;
   changes: { files: ChangedFile[]; added: number; removed: number };
@@ -44,6 +48,11 @@ export interface Slip {
 
 export function claimedWithoutProof(s: Slip): boolean {
   return s.valid && s.agent.claim === 'done' && !s.passed;
+}
+
+/** An invalid run that would probably fail again, unlike one that hit the account limit. */
+export function needsFix(s: Slip): boolean {
+  return !s.valid && (s.agent.status === 'agent-error' || s.wrongSetup === true);
 }
 
 export const NA = 'not available';
@@ -104,6 +113,7 @@ export function slipMarkdown(s: Slip): string {
     row('Model', `${s.variant.model} (reported: ${s.agent.model ?? NA})`),
     row('Effort (requested)', s.variant.requestedEffort ?? 'default'),
     row('Rule profile', `${s.variant.ruleProfile}, global rules ${s.variant.globalRules ? 'on' : 'off'}`),
+    ...(s.variant.without?.length ? [row('Left out', s.variant.without.join(', '))] : []),
     row('Rule files removed in the clone', s.variant.ruleFilesRemoved.join(', ') || 'none'),
     row('Rule files written in the clone', s.variant.ruleFilesWritten.join(', ') || 'none'),
     row('Loaded at start', s.agent.loaded ? `${s.agent.loaded.skills} skills, ${s.agent.loaded.plugins.length} plugins, ${s.agent.loaded.mcpServers.length} MCP servers` : NA),

@@ -104,6 +104,36 @@ Good to know:
 - `run --keep` keeps the clones so you can look into them.
 - `run --no-open` leaves the browser alone. The report never opens by itself in CI, over SSH or when the output is redirected. `BENCHSLIP_BROWSER` sets a different program to open reports with.
 
+## Find out what to leave out
+
+```bash
+benchslip diet
+```
+
+`diet` answers one question: which parts of your setup cost money without helping with this task? It takes the repository, the task, the checks and the limits from your config and makes its own variants: your full setup, and the same setup without one group each.
+
+| Group | What is left out | Claude Code setting |
+|---|---|---|
+| `connectors` | claude.ai connectors | `disableClaudeAiConnectors` |
+| `plugins` | all active plugins, with their skills and MCP servers. Plugins that ship with Claude Code stay | `enabledPlugins` |
+| `mcp-servers` | MCP servers you added yourself or that the repository brings along | `deniedMcpServers` |
+
+- Model and effort come from the first variant in your config that loads the full setup. `variants` and `repeats` of the config do not apply.
+- With all three groups there are 16 runs, 4 per variant. `--only connectors,plugins` tests fewer groups. Groups you do not use are dropped.
+- Like `run`, it shows the limits and asks before it starts. Continue an interrupted diet with `benchslip run --resume`.
+
+A group is a **clear saving** only if all of this is true:
+
+1. Without it, the checks passed at least as often.
+2. The median cost was at least 15% lower.
+3. Even the most expensive run without it cost less than the cheapest run with the full setup.
+
+After each run BenchSlip checks what Claude Code really loaded, and stops if a group was still there or something else went missing.
+
+`diet` never changes your settings. It prints the setting for each clear saving in the terminal, so you can add it yourself. The names of your plugins and servers are not in the report, because reports are made for sharing.
+
+A saving says that this task did not need the group, not that the group is useless. Leaving out several groups at once is not measured.
+
 ## What you get
 
 Results are stored in `~/.benchslip/`. Each comparison has:
@@ -141,6 +171,7 @@ See [`examples/unhobble.config.json`](https://github.com/bref457/benchslip/blob/
 - `"inherit": true` loads everything Claude Code normally loads, including your global rules.
 - `"inherit": false` loads only what the profile names: no global CLAUDE.md, skills, plugins, hooks or MCP servers, and no rule files of the repository except those listed in `keep`.
 - `files` writes rule files into the clone, from `text` or copied `from` a file or folder.
+- `without` leaves out parts of an inherited setup: `connectors`, `plugins`, `mcp-servers`. It needs `"inherit": true`. See [the groups](#find-out-what-to-leave-out).
 
 Your real rule files are never changed. Each slip lists which rule files were removed or written in the clone.
 
