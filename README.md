@@ -3,7 +3,7 @@
 <p align="center">
   <a href="https://github.com/bref457/benchslip/actions/workflows/test.yml"><img src="https://github.com/bref457/benchslip/actions/workflows/test.yml/badge.svg?branch=main" alt="Tests"></a>
   <a href="https://github.com/bref457/benchslip/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
-  <a href="https://github.com/bref457/benchslip/blob/main/package.json"><img src="https://img.shields.io/badge/version-0.1.0-blue" alt="Version 0.1.0"></a>
+  <a href="https://github.com/bref457/benchslip/blob/main/package.json"><img src="https://img.shields.io/badge/version-0.2.0-blue" alt="Version 0.2.0"></a>
   <a href="#install"><img src="https://img.shields.io/badge/node-20.12%2B-339933" alt="Node.js 20.12 or newer"></a>
 </p>
 
@@ -83,7 +83,7 @@ It passed the checks as often as opus-current, at 80% lower estimated cost, and 
 
 At the end the report opens in your browser. `--no-open` prevents that. The demo works in a temporary folder and does not touch your projects.
 
-To run the same demo with your real Claude Code, use `npx benchslip demo --real`. That is 9 runs from version 0.2.0, and 3 in 0.1.0. It shows the limits and asks before it starts. **It counts towards your plan.**
+To run the same demo with your real Claude Code, use `npx benchslip demo --real`. That is 9 runs. It shows the limits and asks before it starts. **It counts towards your plan.**
 
 ## Use it on your repository
 
@@ -106,7 +106,7 @@ Good to know:
 
 ## Find out what to leave out
 
-**From version 0.2.0.** Version 0.1.0 on npm does not have this command.
+New in version 0.2.0.
 
 ```bash
 benchslip diet
@@ -179,7 +179,7 @@ Your real rule files are never changed. Each slip lists which rule files were re
 
 ## How a winner is chosen
 
-**This rule applies from version 0.2.0.** Version 0.1.0 on npm is less strict: it names a winner even after one run per variant or at 10% lower cost, and lets time decide if costs are close.
+This rule applies from version 0.2.0. Version 0.1.0 was less strict: it named a winner even after one run per variant or at 10% lower cost, and let time decide if costs were close.
 
 A winner has to beat **every** other variant in one of two ways:
 
