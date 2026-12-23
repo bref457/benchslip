@@ -1,6 +1,6 @@
 {
   "name": "benchslip",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Stop guessing which agent setup works. Compare Claude Code setups on your own repository, locally.",
   "license": "MIT",
   "repository": {
