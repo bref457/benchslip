@@ -68,7 +68,7 @@ It passed the checks as often as opus-current, at 80% lower estimated cost, and 
 
 At the end the report opens in your browser. `--no-open` prevents that. The demo works in a temporary folder and does not touch your projects.
 
-To run the same demo with your real Claude Code, use `npx benchslip demo --real`. That is 9 runs. It shows the limits and asks before it starts. **It counts towards your plan.**
+To run the same demo with your real Claude Code, use `npx benchslip demo --real`. That is 9 runs from version 0.2.0, and 3 in 0.1.0. It shows the limits and asks before it starts. **It counts towards your plan.**
 
 ## Use it on your repository
 
@@ -90,6 +90,8 @@ Good to know:
 - `run --no-open` leaves the browser alone. The report never opens by itself in CI, over SSH or when the output is redirected. `BENCHSLIP_BROWSER` sets a different program to open reports with.
 
 ## Find out what to leave out
+
+**From version 0.2.0.** Version 0.1.0 on npm does not have this command.
 
 ```bash
 benchslip diet
@@ -161,6 +163,8 @@ See [`examples/unhobble.config.json`](https://github.com/bref457/benchslip/blob/
 Your real rule files are never changed. Each slip lists which rule files were removed or written in the clone.
 
 ## How a winner is chosen
+
+**This rule applies from version 0.2.0.** Version 0.1.0 on npm is less strict: it names a winner even after one run per variant or at 10% lower cost, and lets time decide if costs are close.
 
 A winner has to beat **every** other variant in one of two ways:
 
