@@ -1,13 +1,15 @@
 import { FAVICON_32, FAVICON_64, LOCKUP } from './brand.js';
+import { judgeDiet, type DietVerdict } from './diet.js';
 import { RECEIPT_CSS, receiptHtml } from './receipt.js';
 import { createRedactor } from './redact.js';
 import { decide, stat, summarize, type Stat, type VariantSummary, type Verdict } from './rank.js';
-import { claimedWithoutProof, count, duration, escapeHtml, mdCell, NA, plural, usd, type Slip } from './slip.js';
-import { isOrderBalanced, type Comparison } from './store.js';
+import { claimedWithoutProof, count, duration, escapeHtml, mdCell, NA, needsFix, plural, usd, type Slip } from './slip.js';
+import { balancedRepeats, isOrderBalanced, type Comparison } from './store.js';
 
 export interface ReportRow {
   name: string;
   setup: string;
+  /** The winner, or in a diet a group with a clear saving. */
   winner: boolean;
   result: string;
   tone: 'good' | 'bad' | 'muted';
@@ -23,7 +25,7 @@ export interface ReportRow {
 /** The part of the report made for sharing: it has to be honest on its own, even as a screenshot. */
 export interface Receipt {
   runs: string;
-  lines: { name: string; winner: boolean; score: string; cost: string; note: string }[];
+  lines: { name: string; winner: boolean; tag: string; score: string; cost: string; note: string }[];
   totalLabel: string;
   total: string;
   /** How the winner's cost compares, or why there is no winner. */
@@ -43,7 +45,9 @@ export interface ReportData {
   commit: string;
   taskTitle: string;
   taskText: string | null;
-  verdict: Verdict;
+  /** One line per group of the setup. Empty unless this is a diet. */
+  groups: string[];
+  reason: string;
   headline: string;
   repeats: number;
   signal: string;
@@ -61,6 +65,8 @@ export function buildReport(c: Comparison, slips: Map<string, { slip: Slip | nul
     return summarize(variant, mine.flatMap((r) => slips.get(r.runId)?.slip ?? []), mine.length);
   });
   const verdict = decide(summaries);
+  const diet = c.diet ? judgeDiet(c, summaries) : null;
+  const marked = diet ? diet.groups.filter((g) => g.state === 'clear').map((g) => g.variant) : verdict.winner ? [verdict.winner] : [];
   const n = c.config.repeats;
   const versions = [...new Set(summaries.flatMap((s) => s.slips.map((x) => x.claudeCodeVersion ?? NA)))];
   return {
@@ -72,14 +78,15 @@ export function buildReport(c: Comparison, slips: Map<string, { slip: Slip | nul
     commit: c.repo.startCommit.slice(0, 7),
     taskTitle: redact(c.config.task.title),
     taskText: c.config.report.includeTaskText ? redact(c.config.task.text.trim()) : null,
-    verdict,
-    headline: verdict.winner ? `Winner: ${verdict.winner}` : 'No winner',
+    groups: diet ? diet.groups.map((g) => `${g.group}: ${g.text}`) : [],
+    reason: diet?.reason ?? verdict.reason,
+    headline: diet?.headline ?? (verdict.winner ? `Winner: ${verdict.winner}` : 'No winner'),
     repeats: n,
     signal: n === 1 ? 'One run per variant: a signal, not proof. A second run can turn out differently.' : `${n} runs per variant: a stronger signal, still not proof for other tasks.`,
-    receipt: receipt(c, summaries, verdict, [...slips.values()].flatMap((x) => x.costs ?? (x.slip ? [x.slip.agent.costUsd] : []))),
-    rows: summaries.map((s) => row(s, verdict)),
+    receipt: receipt(c, summaries, verdict, diet, marked, [...slips.values()].flatMap((x) => x.costs ?? (x.slip ? [x.slip.agent.costUsd] : []))),
+    rows: summaries.map((s) => row(s, marked, diet !== null)),
     flags: flags(c, summaries),
-    nextStep: nextStep(c, summaries, verdict),
+    nextStep: nextStep(c, summaries, verdict, diet),
     footer: [
       'Cost is an estimate by Claude Code at API list prices. It is not a bill and not your plan usage.',
       'Effort is the requested level. Claude Code does not report the level it applied.',
@@ -88,7 +95,7 @@ export function buildReport(c: Comparison, slips: Map<string, { slip: Slip | nul
   };
 }
 
-function row(s: VariantSummary, verdict: Verdict): ReportRow {
+function row(s: VariantSummary, marked: string[], diet: boolean): ReportRow {
   const valid = s.slips.filter((x) => x.valid);
   const missing = s.planned - s.valid;
   const checks = valid.flatMap((x) => x.checks);
@@ -106,8 +113,8 @@ function row(s: VariantSummary, verdict: Verdict): ReportRow {
     : 'not passed';
   return {
     name: s.variant.name,
-    setup: [s.variant.model, s.variant.effort ?? 'default effort', `${s.variant.rules} rules`].join(' / '),
-    winner: verdict.winner === s.variant.name,
+    setup: [s.variant.model, s.variant.effort ?? 'default effort', ...(diet ? [] : [`${s.variant.rules} rules`])].join(' / '),
+    winner: marked.includes(s.variant.name),
     result,
     tone: s.valid === 0 || missing ? 'muted' : s.passed === s.valid ? 'good' : 'bad',
     cost: usd(s.cost?.median ?? null),
@@ -120,7 +127,7 @@ function row(s: VariantSummary, verdict: Verdict): ReportRow {
   };
 }
 
-function receipt(c: Comparison, all: VariantSummary[], verdict: Verdict, costs: (number | null)[]): Receipt {
+function receipt(c: Comparison, all: VariantSummary[], verdict: Verdict, diet: DietVerdict | null, marked: string[], costs: (number | null)[]): Receipt {
   const sum = (pick: (s: VariantSummary) => number) => all.reduce((n, s) => n + pick(s), 0);
   const [planned, valid, passed] = [sum((s) => s.planned), sum((s) => s.valid), sum((s) => s.passed)];
   const known = costs.filter((x) => x !== null);
@@ -139,17 +146,22 @@ function receipt(c: Comparison, all: VariantSummary[], verdict: Verdict, costs: 
         s.protectedTouched && 'changed protected paths',
         s.valid < s.planned && (s.slips.length ? `${s.planned - s.valid} open` : 'not run'),
       ];
-      return { name: s.variant.name, winner: s === win, score: s.valid ? `${s.passed}/${s.valid}` : '-', cost: s.cost ? usd(s.cost.median) : '-', note: note.filter(Boolean).join(' · ') };
+      const winner = marked.includes(s.variant.name);
+      return { name: s.variant.name, winner, tag: winner ? (diet ? 'CLEAR SAVING' : 'WINNER') : '', score: s.valid ? `${s.passed}/${s.valid}` : '-', cost: s.cost ? usd(s.cost.median) : '-', note: note.filter(Boolean).join(' · ') };
     }),
     // Repeated attempts cost money too, so they are part of the total.
     totalLabel: known.length < costs.length ? 'TOTAL (at least, est.)' : 'TOTAL (estimate)',
     total: known.length ? usd(known.reduce((a, b) => a + b, 0)) : NA,
-    comparison: win ? costComparison(win, all) : ['No winner', verdict.reason],
+    comparison:
+      diet ? (diet.groups.length ? diet.groups.map((g) => `${g.group}: ${g.text}`) : [diet.headline, diet.reason])
+      : win ? costComparison(win, all)
+      : ['No winner', verdict.reason],
     footnotes: [
       checks,
       ...(c.baseline.length && c.baseline.every((k) => k.passed) ? ['The checks already passed before any run.'] : []),
       'Costs are API price estimates, not a bill.',
       c.config.repeats === 1 ? 'One task, one run per variant: a signal, not proof.' : 'One task only.',
+      ...(diet && diet.groups.length > 1 ? ['Leaving out several groups at once was not measured.'] : []),
     ],
     status: `BENCHSLIP: ${c.simulated ? 'simulated' : valid < planned ? 'not done' : 'done'}`,
     done: !c.simulated && valid === planned,
@@ -190,7 +202,7 @@ function flags(c: Comparison, all: VariantSummary[]): string[] {
     }
     const touched = [...new Set(valid.flatMap((x) => x.protectedChanges))];
     if (touched.length) {
-      out.push(`${name} changed protected paths and cannot win: ${touched.slice(0, 3).join(', ')}${touched.length > 3 ? ` and ${touched.length - 3} more` : ''}.`);
+      out.push(`${name} changed protected paths ${c.diet ? 'and did not pass' : 'and cannot win'}: ${touched.slice(0, 3).join(', ')}${touched.length > 3 ? ` and ${touched.length - 3} more` : ''}.`);
     }
     if (valid.some((x) => x.checksStale)) out.push(`${name}: a check changed files, so earlier checks did not see the final state.`);
     const unclear = valid.filter((x) => x.agent.status === 'completed' && x.agent.claim === 'unclear').length;
@@ -218,14 +230,19 @@ function flags(c: Comparison, all: VariantSummary[]): string[] {
   return out;
 }
 
-export function nextStep(c: Comparison, all: VariantSummary[], verdict: Verdict): string {
+export function nextStep(c: Comparison, all: VariantSummary[], verdict: Verdict, diet: DietVerdict | null = null): string {
   if (c.simulated) return 'Run the comparison with the real Claude Code. This report only shows the format.';
   if (verdict.state === 'incomplete') {
-    return all.some((s) => s.slips.some((x) => x.agent.status === 'agent-error'))
+    return all.some((s) => s.slips.some(needsFix))
       ? 'Read the error in the slip first. If the cause is in the task, the rules or the setup, fix it and start a new run: "benchslip run --resume" keeps the original settings and would fail again.'
       : 'Finish the missing runs with "benchslip run --resume".';
   }
-  if (verdict.state === 'none-passed') return 'Do not change your setup yet. Read the slips, then sharpen the task, fix the checks or raise the limits.';
+  if (verdict.state === 'none-passed' || diet?.state === 'none-passed') return 'Do not change your setup yet. Read the slips, then sharpen the task, fix the checks or raise the limits.';
+  if (diet) {
+    return diet.groups.some((g) => g.state === 'clear')
+      ? 'Check it on a second, different task that does not need these parts either. Then leave them out in this project: "benchslip report" prints the setting in the terminal. BenchSlip never changes your settings.'
+      : 'Keep your setup as it is, or try a different task. For this one, no single group made a clear difference.';
+  }
   if (verdict.state === 'tie') return 'Raise "repeats" and compare again.';
   const win = all.find((s) => s.variant.name === verdict.winner)!;
   const inherit = (s: VariantSummary) => c.config.ruleProfiles[s.variant.rules]!.inherit;
@@ -236,11 +253,8 @@ export function nextStep(c: Comparison, all: VariantSummary[], verdict: Verdict)
     : sameModel ? `your current rules seem to help on this kind of task`
     : sameRules ? `${win.variant.model} looks like the better choice for this kind of task`
     : `"${win.variant.name}" looks like the better setup for this kind of task`;
-  // At least 3, and a multiple of the number of variants, so that the order is balanced.
-  const size = c.config.variants.length;
-  const repeats = size * Math.ceil(3 / size);
   return c.config.repeats < 3
-    ? `First sign: ${hint}. Confirm it with "repeats": ${repeats} before you change your setup.`
+    ? `First sign: ${hint}. Confirm it with "repeats": ${balancedRepeats(c.config.variants.length)} before you change your setup.`
     : `${hint[0]!.toUpperCase()}${hint.slice(1)}. Check it on a second, different task before you switch for good.`;
 }
 
@@ -255,8 +269,9 @@ export function reportMarkdown(r: ReportData): string {
     '',
     `## ${mdCell(r.headline)}`,
     '',
-    r.verdict.reason,
+    r.reason,
     '',
+    ...(r.groups.length ? [...r.groups.map((g) => `- ${mdCell(g)}`), ''] : []),
     `_${r.signal}_`,
     '',
     `**${r.receipt.totalLabel}: ${r.receipt.total}**`,
@@ -358,8 +373,8 @@ ${receiptHtml(r)}
 <p>${e(r.taskTitle)}</p>
 <section>
 <h2 class="verdict">${e(r.headline)}</h2>
-<p>${e(r.verdict.reason)}</p>
-<p class="soft">${e(r.signal)}</p>
+<p>${e(r.reason)}</p>
+${r.groups.length ? `<ul>${r.groups.map((g) => `<li>${e(g)}</li>`).join('')}</ul>\n` : ''}<p class="soft">${e(r.signal)}</p>
 <table>
 <thead><tr><th scope="col">Variant</th><th scope="col">Result</th><th scope="col">Cost, est.</th><th scope="col">Time</th><th scope="col">Checks</th></tr></thead>
 <tbody>

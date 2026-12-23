@@ -8,23 +8,39 @@ if (args.includes('--version')) {
   console.log('0.0.0 (simulated)');
   process.exit(0);
 }
+// The setup this stand-in pretends to have: { plugins: [ids], mcpServers: [names] }.
+const setup = { plugins: [], mcpServers: [], ...JSON.parse(process.env.BENCHSLIP_SIMULATION_SETUP ?? '{}') };
+if (args[0] === 'plugin') {
+  console.log(JSON.stringify(setup.plugins.map((id) => ({ id, enabled: true })), null, 2));
+  process.exit(0);
+}
 const option = (name) => args[args.indexOf(name) + 1];
 const model = option('--model');
-const key = args.includes('--setting-sources') ? `${model}-lean` : model;
+const settings = JSON.parse(readFileSync(option('--settings'), 'utf8'));
+const lean = args.includes('--setting-sources');
+const left = settings.disableClaudeAiConnectors ? 'connectors' : settings.enabledPlugins ? 'plugins' : settings.deniedMcpServers ? 'mcp-servers' : null;
+const key = lean ? `${model}-lean` : left ? `${model}-without-${left}` : model;
 
 const DEMO = {
   opus: { action: 'fix', cost: 0.41, ms: 900 },
   sonnet: { action: 'wrong', cost: 0.17, ms: 700 },
   'sonnet-lean': { action: 'fix', cost: 0.08, ms: 400 },
 };
-const plan = { ...DEMO[key], ...JSON.parse(process.env.BENCHSLIP_SIMULATION ?? '{}')[key] };
+const plan = { ...(DEMO[key] ?? DEMO[model]), ...JSON.parse(process.env.BENCHSLIP_SIMULATION ?? '{}')[key] };
 const print = (event) => console.log(JSON.stringify(event));
 const prompt = readFileSync(0, 'utf8');
 if (process.env.BENCHSLIP_SIMULATION_LOG) {
-  writeFileSync(process.env.BENCHSLIP_SIMULATION_LOG, `${JSON.stringify({ key, args, prompt, cwd: process.cwd(), apiKey: 'ANTHROPIC_API_KEY' in process.env, ghToken: process.env.GH_TOKEN, settings: JSON.parse(readFileSync(option('--settings'), 'utf8')), rules: existsSync('CLAUDE.md') ? readFileSync('CLAUDE.md', 'utf8') : null })}\n`, { flag: 'a' });
+  writeFileSync(process.env.BENCHSLIP_SIMULATION_LOG, `${JSON.stringify({ key, args, prompt, cwd: process.cwd(), apiKey: 'ANTHROPIC_API_KEY' in process.env, ghToken: process.env.GH_TOKEN, settings, rules: existsSync('CLAUDE.md') ? readFileSync('CLAUDE.md', 'utf8') : null })}\n`, { flag: 'a' });
 }
 
-print({ type: 'system', subtype: 'init', model: `simulated-${model}`, skills: [], plugins: [], mcp_servers: [] });
+print({ type: 'system', subtype: 'init', model: `simulated-${model}`, skills: [], ...(lean ? { plugins: [], mcp_servers: [] } : loaded()) });
+
+function loaded() {
+  const denied = (settings.deniedMcpServers ?? []).map((s) => s.serverName);
+  const plugins = setup.plugins.filter((id) => plan.ignoreSwitches || settings.enabledPlugins?.[id] !== false).map((id) => ({ name: id.split('@')[0], source: id }));
+  const servers = setup.mcpServers.filter((name) => plan.ignoreSwitches || (name.startsWith('claude.ai ') ? !settings.disableClaudeAiConnectors : !denied.includes(name)));
+  return { plugins, mcp_servers: servers.map((name) => ({ name })) };
+}
 
 const limitFile = process.env.BENCHSLIP_SIMULATION_LIMIT_ONCE;
 if (plan.action === 'limit' && limitFile && existsSync(limitFile)) {

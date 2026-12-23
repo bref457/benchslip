@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { UserError } from './errors.js';
 import { isRulePath } from './rules.js';
+import { SETUP_GROUPS, type SetupGroup } from './setup.js';
 
 export const CONFIG_NAME = 'benchslip.config.json';
 export const TASK_PLACEHOLDER = 'REPLACE ME';
@@ -19,6 +20,8 @@ export interface RuleProfileConfig {
   keep: string[];
   /** Rule files to write into the clone: target path -> text or source path. */
   files: Record<string, { text: string } | { from: string }>;
+  /** Parts of the normal setup to leave out when `inherit` is true. */
+  without: SetupGroup[];
 }
 
 export interface VariantConfig {
@@ -85,7 +88,7 @@ export function parseConfig(raw: unknown, baseDir: string): Config {
   const profilesReader = root.child('ruleProfiles');
   for (const name of profilesReader.keys()) {
     const p = profilesReader.child(name);
-    p.only(['inherit', 'keep', 'files']);
+    p.only(['inherit', 'keep', 'files', 'without']);
     const files: RuleProfileConfig['files'] = {};
     const filesReader = p.child('files', true);
     for (const target of filesReader.keys()) {
@@ -98,7 +101,11 @@ export function parseConfig(raw: unknown, baseDir: string): Config {
       }
       files[target] = hasText ? { text: f.str('text', '') } : { from: resolve(baseDir, f.str('from')) };
     }
-    ruleProfiles[name] = { inherit: p.bool('inherit'), keep: p.strings('keep'), files };
+    const inherit = p.bool('inherit');
+    const without = p.strings('without');
+    if (without.some((g) => !(SETUP_GROUPS as readonly string[]).includes(g))) problems.push(`${p.path}.without may only contain ${SETUP_GROUPS.join(', ')}`);
+    if (without.length && !inherit) problems.push(`${p.path}.without needs "inherit": true. Without it, none of these parts are loaded anyway`);
+    ruleProfiles[name] = { inherit, keep: p.strings('keep'), files, without: SETUP_GROUPS.filter((g) => without.includes(g)) };
   }
 
   const variants = root.list('variants').map((v) => {

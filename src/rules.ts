@@ -5,6 +5,7 @@ import type { RuleProfileConfig } from './config.js';
 import { UserError } from './errors.js';
 import { git } from './git.js';
 import { matchesAny } from './glob.js';
+import { switchesFor, type Installed, type SetupGroup } from './setup.js';
 
 const RULE_FILES = ['claude.md', 'claude.local.md', 'agents.md'];
 
@@ -20,9 +21,14 @@ export interface ResolvedProfile {
   inherit: boolean;
   keep: string[];
   files: { path: string; base64: string }[];
+  /** Missing in comparisons from before this existed. */
+  without?: SetupGroup[];
+  /** Claude Code settings that leave out `without`. */
+  switches?: Record<string, unknown>;
 }
 
-export function resolveProfile(name: string, p: RuleProfileConfig): ResolvedProfile {
+/** `installed` is only needed for a profile with `without`. */
+export function resolveProfile(name: string, p: RuleProfileConfig, installed: Installed | null = null): ResolvedProfile {
   const files: ResolvedProfile['files'] = [];
   for (const [target, src] of Object.entries(p.files)) {
     if ('text' in src) {
@@ -35,7 +41,9 @@ export function resolveProfile(name: string, p: RuleProfileConfig): ResolvedProf
       files.push({ path: rel ? `${target}/${rel}` : target, base64: readFileSync(file).toString('base64') });
     }
   }
-  return { inherit: p.inherit, keep: p.keep, files };
+  if (p.without.length === 0) return { inherit: p.inherit, keep: p.keep, files };
+  if (!installed) throw new Error(`Rule profile "${name}" needs the list of installed parts.`);
+  return { inherit: p.inherit, keep: p.keep, files, without: p.without, switches: switchesFor(p.without, installed) };
 }
 
 function walk(dir: string): string[] {

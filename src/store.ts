@@ -24,6 +24,8 @@ export interface Comparison {
   profiles: Record<string, ResolvedProfile>;
   runs: PlannedRun[];
   simulated: boolean;
+  /** true for "benchslip diet": the report judges each group against the full setup instead of naming a winner. */
+  diet?: boolean;
   /** Checks on the untouched start commit. */
   baseline: CheckResult[];
 }
@@ -56,6 +58,11 @@ export function planRuns(config: Pick<Config, 'variants' | 'repeats'>): PlannedR
     }
   }
   return runs;
+}
+
+/** At least 3, and a multiple of the number of variants, so that the order is balanced. */
+export function balancedRepeats(variants: number): number {
+  return variants * Math.ceil(3 / variants);
 }
 
 /** true if every variant ran equally often at every position. Judged by the stored plan, not by the settings. */
