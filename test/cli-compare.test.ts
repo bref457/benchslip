@@ -16,7 +16,8 @@ test('full comparison: isolated, documented, and the repository stays untouched'
   const before = fingerprint(repo);
   const r = await cli(repo, home, ['run', '--yes'], { CLAUDE_CONFIG_DIR: claudeConfig, BENCHSLIP_SIMULATION_LOG: logFile, ANTHROPIC_API_KEY: 'sk-ant-should-not-arrive' });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /Winner: sonnet-lean/);
+  assert.match(r.out, /one run per variant shows numbers, but names no winner\. For that, set "repeats" to 3/);
+  assert.match(r.out, /No winner\nOne run per variant is not enough/);
   assert.match(r.out, /1 uncommitted changes are not part/);
   assert.equal(fingerprint(repo), before);
 

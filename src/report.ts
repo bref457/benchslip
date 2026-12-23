@@ -80,7 +80,7 @@ export function buildReport(c: Comparison, slips: Map<string, { slip: Slip | nul
     taskText: c.config.report.includeTaskText ? redact(c.config.task.text.trim()) : null,
     groups: diet ? diet.groups.map((g) => `${g.group}: ${g.text}`) : [],
     reason: diet?.reason ?? verdict.reason,
-    headline: diet?.headline ?? (verdict.winner ? `Winner: ${verdict.winner}` : 'No winner'),
+    headline: diet?.headline ?? headlineOf(verdict),
     repeats: n,
     signal: n === 1 ? 'One run per variant: a signal, not proof. A second run can turn out differently.' : `${n} runs per variant: a stronger signal, still not proof for other tasks.`,
     receipt: receipt(c, summaries, verdict, diet, marked, [...slips.values()].flatMap((x) => x.costs ?? (x.slip ? [x.slip.agent.costUsd] : []))),
@@ -93,6 +93,10 @@ export function buildReport(c: Comparison, slips: Map<string, { slip: Slip | nul
       `BenchSlip ${c.benchslipVersion}, Claude Code ${versions.join(' and ') || NA}.`,
     ],
   };
+}
+
+function headlineOf(v: Verdict): string {
+  return v.winner ? `Winner: ${v.winner}` : v.state === 'unclear' ? 'No clear winner' : 'No winner';
 }
 
 function row(s: VariantSummary, marked: string[], diet: boolean): ReportRow {
@@ -155,7 +159,7 @@ function receipt(c: Comparison, all: VariantSummary[], verdict: Verdict, diet: D
     comparison:
       diet ? (diet.groups.length ? diet.groups.map((g) => `${g.group}: ${g.text}`) : [diet.headline, diet.reason])
       : win ? costComparison(win, all)
-      : ['No winner', verdict.reason],
+      : [headlineOf(verdict), verdict.reason],
     footnotes: [
       checks,
       ...(c.baseline.length && c.baseline.every((k) => k.passed) ? ['The checks already passed before any run.'] : []),
@@ -243,7 +247,9 @@ export function nextStep(c: Comparison, all: VariantSummary[], verdict: Verdict,
       ? 'Check it on a second, different task that does not need these parts either. Then leave them out in this project: "benchslip report" prints the setting in the terminal. BenchSlip never changes your settings.'
       : 'Keep your setup as it is, or try a different task. For this one, no single group made a clear difference.';
   }
-  if (verdict.state === 'tie') return 'Raise "repeats" and compare again.';
+  const repeats = balancedRepeats(c.config.variants.length);
+  if (verdict.state === 'one-run') return `Set "repeats": ${repeats} and compare again before you change your setup.`;
+  if (verdict.state === 'unclear') return `Do not change your setup because of this comparison. ${c.config.repeats < repeats ? `"repeats": ${repeats}` : 'More repeats'} or a different task can show a difference, if there is one.`;
   const win = all.find((s) => s.variant.name === verdict.winner)!;
   const inherit = (s: VariantSummary) => c.config.ruleProfiles[s.variant.rules]!.inherit;
   const sameModel = all.find((s) => s !== win && s.variant.model === win.variant.model && s.variant.effort === win.variant.effort && inherit(s) !== inherit(win));
@@ -254,7 +260,7 @@ export function nextStep(c: Comparison, all: VariantSummary[], verdict: Verdict,
     : sameRules ? `${win.variant.model} looks like the better choice for this kind of task`
     : `"${win.variant.name}" looks like the better setup for this kind of task`;
   return c.config.repeats < 3
-    ? `First sign: ${hint}. Confirm it with "repeats": ${balancedRepeats(c.config.variants.length)} before you change your setup.`
+    ? `First sign: ${hint}. Confirm it with "repeats": ${repeats} before you change your setup.`
     : `${hint[0]!.toUpperCase()}${hint.slice(1)}. Check it on a second, different task before you switch for good.`;
 }
 

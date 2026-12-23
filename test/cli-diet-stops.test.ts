@@ -46,11 +46,12 @@ test('"without" also works in a normal comparison', async (t) => {
   const { repo, home, env, started } = prepareDiet(t);
   editConfig(repo, (c) => {
     c.ruleProfiles = { current: { inherit: true }, bare: { inherit: true, without: ['connectors', 'plugins', 'mcp-servers'] } };
+    c.repeats = 2;
     c.variants = ['current', 'bare'].map((rules) => ({ name: rules, model: 'opus', rules }));
   });
   const r = await cli(repo, home, ['run', '--yes'], env({ plugins: ['a@market'], mcpServers: ['claude.ai Gmail', 'home'] }, CHEAP));
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /Winner: bare/);
   assert.deepEqual(readSlip(home, 'bare-1.1').agent.loaded, { skills: 0, plugins: [], mcpServers: [] });
-  assert.equal(started().length, 2);
+  assert.equal(started().length, 4);
 });

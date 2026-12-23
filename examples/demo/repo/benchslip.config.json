@@ -15,7 +15,7 @@
     "timeoutMinutesPerRun": 10,
     "timeoutMinutesPerCommand": 2
   },
-  "repeats": 1,
+  "repeats": 3,
   "ruleProfiles": {
     "current": { "inherit": true },
     "lean": {

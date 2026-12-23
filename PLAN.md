@@ -13,8 +13,8 @@ BenchSlip ist eine lokale CLI, die auf dem eigenen Repo misst, welches Agenten-S
 
 ## Regeln für ein ehrliches Ergebnis
 - **Regelprofil:** «current» lädt alles wie im Alltag, «lean» nur das ausdrücklich Genannte, auch ohne globale Regeln.
-- **Gewinner:** Checks bestanden, dann tiefere Kosten, bei unter 10 % Unterschied kürzere Zeit. Besteht niemand, gibt es keinen Gewinner.
-- **Mehrere Runs (`repeats`, Standard 1):** höhere Bestehensquote zuerst, dann Median von Kosten und Zeit. Bei 1 steht «nur ein Signal» im Report.
+- **Gewinner:** Muss jede andere Variante klar schlagen: deutlich öfter bestanden (exakter Test nach Fisher, einseitig, höchstens 5 % Zufall), oder mindestens gleich oft und klar billiger (15 % im Median, Spannen getrennt). Die Zeit entscheidet nicht. Besteht niemand, gibt es keinen Gewinner.
+- **Mehrere Runs (`repeats`, Standard 1):** Kosten und Zeit als Median. Bei 1 gibt es keinen Gewinner, nur die Zahlen.
 - **Geschützte Pfade geändert:** Der Run wird markiert, die Variante kann nicht automatisch gewinnen.
 - **Grenze pro Run erreicht (Standard 5 USD, 30 Minuten):** gültig, aber nicht bestanden.
 - **Abo-Limit erreicht:** Run ungültig, Vergleich stoppt, `run --resume` holt Fehlendes nach. Bis dahin kein Gewinner.

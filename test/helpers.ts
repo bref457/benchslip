@@ -20,9 +20,11 @@ export function sh(cwd: string, ...args: string[]): string {
   return r.stdout.trim();
 }
 
+/** The demo project with one run per variant, which keeps the tests fast. The demo itself has three. */
 export function demoRepo(dir: string): string {
   const repo = join(dir, 'demo');
   cpSync('examples/demo/repo', repo, { recursive: true });
+  editConfig(repo, (c) => (c.repeats = 1));
   sh(repo, 'init', '-q', '-b', 'main');
   sh(repo, 'add', '-A');
   sh(repo, 'commit', '-q', '-m', 'start');

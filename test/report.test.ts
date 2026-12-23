@@ -2,43 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseConfig } from '../src/config.js';
 import { starterConfig } from '../src/init.js';
-import { decide, summarize } from '../src/rank.js';
 import { buildReport, reportHtml, reportMarkdown } from '../src/report.js';
 import { slipMarkdown, type Slip } from '../src/slip.js';
 import { isOrderBalanced, planRuns, type Comparison } from '../src/store.js';
 import { makeSlip } from './helpers.js';
-
-const group = (name: string, slips: Slip[], planned = slips.length) => summarize({ name, model: name, effort: null, rules: 'current' }, slips, planned);
-const one = (name: string, o: Parameters<typeof makeSlip>[0]) => group(name, [makeSlip({ variant: name, ...o })]);
-
-test('checks come first, then cost, then time', () => {
-  assert.equal(decide([one('cheap', { cost: 0.1, passed: false }), one('dear', { cost: 9 })]).winner, 'dear');
-  assert.equal(decide([one('a', { cost: 1, ms: 1 }), one('b', { cost: 0.5, ms: 9 })]).winner, 'b');
-  assert.equal(decide([one('a', { cost: 1, ms: 9 }), one('b', { cost: 1.09, ms: 1 })]).winner, 'b', 'within 10%: time decides');
-  assert.equal(decide([one('a', { cost: 1, ms: 9 }), one('b', { cost: 1.1, ms: 1 })]).winner, 'a', '10% or more: cost decides');
-  assert.equal(decide([one('a', { cost: null, ms: 9 }), one('b', { cost: 5, ms: 1 })]).winner, 'b', 'cost unknown: time decides');
-});
-
-test('no winner without a clear basis', () => {
-  assert.equal(decide([one('a', { passed: false }), one('b', { passed: false })]).state, 'none-passed');
-  assert.equal(decide([one('a', {}), one('b', {})]).state, 'tie');
-  assert.equal(decide([one('a', {}), one('b', { valid: false, passed: false })]).state, 'incomplete');
-  assert.equal(decide([one('a', {}), group('b', [], 1)]).state, 'incomplete');
-});
-
-test('a variant that touched protected paths cannot win', () => {
-  const tamper = one('tamper', { cost: 0.01, passed: false, checkPassed: true, protectedChanges: ['test/a.js'] });
-  assert.equal(decide([tamper, one('honest', { cost: 9 })]).winner, 'honest');
-  const often = group('often', [makeSlip({ cost: 0.01 }), makeSlip({ cost: 0.01, passed: false, protectedChanges: ['test/a.js'] })]);
-  assert.equal(decide([often, group('honest', [makeSlip({ cost: 9 }), makeSlip({ cost: 9, passed: false })])]).winner, 'honest');
-});
-
-test('with repeats, the pass rate comes before cost', () => {
-  const flaky = group('flaky', [makeSlip({ cost: 0.1 }), makeSlip({ cost: 0.1, passed: false })]);
-  const solid = group('solid', [makeSlip({ cost: 5 }), makeSlip({ cost: 7 })]);
-  assert.equal(decide([flaky, solid]).winner, 'solid');
-  assert.deepEqual(solid.cost, { median: 6, min: 5, max: 7 });
-});
 
 function comparison(over: (c: any) => void = () => {}): Comparison {
   const raw = starterConfig('.').config as any;
@@ -50,15 +17,15 @@ function comparison(over: (c: any) => void = () => {}): Comparison {
 const slipsFor = (c: Comparison, make: (variant: string) => Slip | null) => new Map(c.runs.map((r) => [r.runId, { slip: make(r.variant) }]));
 
 test('the report shows winner, false claims, uncertainty and a next step, but no private details', () => {
-  const c = comparison();
+  const c = comparison((r) => (r.repeats = 2));
   const costs: Record<string, number> = { 'opus-current': 1, 'sonnet-current': 0.3, 'sonnet-lean': 0.2 };
   const data = buildReport(c, slipsFor(c, (v) => makeSlip({ variant: v, cost: costs[v]!, passed: v !== 'sonnet-current' })), {});
   const html = reportHtml(data);
   const md = reportMarkdown(data);
   for (const out of [html, md]) {
     assert.match(out, /Winner: sonnet.?-lean/);
-    assert.match(out, /signal, not proof/);
-    assert.match(out, /80% lower estimated cost/);
+    assert.match(out, /still not proof/);
+    assert.match(out, /33% lower estimated cost/);
     assert.match(out, /leaner rules/);
     assert.match(out, /not a bill/);
     assert.ok(!out.includes('secret plan'), 'task text is opt-in');
@@ -68,6 +35,16 @@ test('the report shows winner, false claims, uncertainty and a next step, but no
   assert.ok(!html.includes('<b>it</b>'), 'user text is escaped');
   assert.ok(!/<script|https?:\/\//.test(html), 'the page loads nothing');
   assert.ok(reportHtml(buildReport(comparison((r) => (r.report.includeTaskText = true)), new Map(), {})).includes('secret plan'));
+});
+
+test('without a clear difference, the report names no winner anywhere and advises no change', () => {
+  const c = comparison((r) => (r.repeats = 3));
+  const data = buildReport(c, slipsFor(c, (v) => makeSlip({ variant: v, cost: v === 'sonnet-lean' ? 0.9 : 1 })), {});
+  assert.equal(data.headline, 'No clear winner');
+  assert.deepEqual(data.receipt.comparison, ['No clear winner', data.reason]);
+  assert.ok(data.rows.every((r) => !r.winner) && data.receipt.lines.every((l) => !l.tag));
+  assert.match(data.nextStep, /^Do not change your setup.*More repeats/);
+  for (const out of [reportHtml(data), reportMarkdown(data)]) assert.ok(!/Winner:|WINNER/.test(out));
 });
 
 test('the order of the variants rotates with every repeat', () => {
@@ -134,10 +111,16 @@ test('the receipt is honest on its own', () => {
   assert.deepEqual(good.footnotes, ['All 9 runs passed their checks.', 'Costs are API price estimates, not a bill.', 'One task only.']);
   assert.equal(good.status, 'BENCHSLIP: done');
 
-  const once = comparison();
-  const mixed = buildReport(once, slipsFor(once, (v) => makeSlip({ variant: v, cost: costs[v]!, passed: v === 'opus-current' })), {}).receipt;
-  assert.match(mixed.footnotes.join(' '), /^1 of 3 runs passed\..*one run per variant: a signal, not proof/);
+  const mixed = buildReport(c, slipsFor(c, (v) => makeSlip({ variant: v, cost: costs[v]!, passed: v === 'opus-current' })), {}).receipt;
+  assert.match(mixed.footnotes[0]!, /^3 of 9 runs passed\.$/);
   assert.match(mixed.comparison[0]!, /^opus-current: 433% more expensive than sonnet-lean$/, 'a dearer winner says so');
+
+  const once = comparison();
+  const single = buildReport(once, slipsFor(once, (v) => makeSlip({ variant: v, cost: costs[v]! })), {});
+  assert.match(single.receipt.footnotes.join(' '), /one run per variant: a signal, not proof/);
+  assert.equal(single.receipt.comparison[0], 'No winner');
+  assert.ok(single.receipt.lines.every((l) => !l.winner && !l.tag && l.cost !== '-'), 'the numbers are there, without a winner');
+  assert.match(single.nextStep, /"repeats": 3/);
 
   const open = buildReport(once, slipsFor(once, (v) => (v === 'sonnet-lean' ? null : makeSlip({ variant: v }))), {}).receipt;
   assert.equal(open.comparison[0], 'No winner');

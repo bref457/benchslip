@@ -49,7 +49,7 @@ Die Schlussaussage des Agenten, ob die Task erledigt ist: done, not-done oder ke
 _Avoid_: Ergebnis, Status
 
 **Winner**:
-Die Variant, die nach der festen Rangregel vorne liegt. Es kann auch keinen Winner geben.
+Die Variant, die jede andere klar schlägt: deutlich öfter bestanden, oder mindestens gleich oft und klar billiger. Oft gibt es keinen Winner.
 _Avoid_: Beste Variante
 
 **Invalid Run**:
